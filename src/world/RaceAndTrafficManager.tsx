@@ -1,0 +1,442 @@
+import React, { useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
+import { CuboidCollider, RapierRigidBody, RigidBody } from '@react-three/rapier';
+import { MAIN_ROAD_CURVE, ROAD_SAMPLES, ROAD_SAMPLE_COUNT } from './worldMath';
+import { useGameStore } from '../store/gameStore';
+import { CarModel, CarDriveVisuals } from '../vehicles/CarModel';
+import { CARS } from '../data/cars';
+import { soundEngine } from '../audio/soundEngine';
+
+interface RaceAndTrafficManagerProps {
+  playerPosRef: React.MutableRefObject<THREE.Vector3>;
+  onControlsLockedChange: (locked: boolean) => void;
+}
+
+interface TrafficAgent {
+  id: string;
+  t: number; // [0..1] along curve
+  speedT: number; // curve fraction per sec
+  laneOffset: number;
+  bodyColor: string;
+  accentColor: string;
+  carSpecIndex: number;
+  visuals: CarDriveVisuals;
+}
+
+interface RacerAgent {
+  id: string;
+  t: number;
+  startT: number;
+  progress: number;
+  speedMs: number;
+  targetSpeedMs: number;
+  laneOffset: number;
+  bodyColor: string;
+  accentColor: string;
+  carSpecIndex: number;
+  visuals: CarDriveVisuals;
+}
+
+const TRAFFIC_COLORS = ['#334155', '#E2E8F0', '#1E293B', '#475569', '#0F172A', '#64748B'];
+const RACER_COLORS = [
+  { body: '#DC2626', accent: '#FBBF24' },
+  { body: '#E8EEF9', accent: '#168BFF' },
+  { body: '#10B981', accent: '#F2F6FF' },
+  { body: '#F59E0B', accent: '#111827' },
+];
+
+export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
+  playerPosRef,
+  onControlsLockedChange,
+}) => {
+  const activeEvent = useGameStore((s) => s.activeEvent);
+  const paused = useGameStore((s) => s.paused);
+  const settings = useGameStore((s) => s.settings);
+  const resetCounter = useGameStore((s) => s.resetCounter);
+
+  const trafficRefs = useRef<Array<RapierRigidBody | null>>([]);
+  const racerRefs = useRef<Array<RapierRigidBody | null>>([]);
+
+  const curveLen = useMemo(() => MAIN_ROAD_CURVE.getLength(), []);
+
+  // Create AI Traffic agents
+  const trafficAgents = useMemo<TrafficAgent[]>(() => {
+    const count = 12;
+    return Array.from({ length: count }, (_, i) => ({
+      id: `traffic-${i}`,
+      t: ((i / count) + 0.06) % 1,
+      speedT: (0.0028 + (i % 3) * 0.0006) * (i % 2 === 0 ? 1 : -1),
+      laneOffset: i % 2 === 0 ? 4.2 : -4.2,
+      bodyColor: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length],
+      accentColor: '#94A3B8',
+      carSpecIndex: (i + 1) % CARS.length,
+      visuals: { steerAngle: 0, wheelSpin: 0, isBraking: false, nitroActive: false },
+    }));
+  }, []);
+
+  // Create AI Opponents for current event
+  const racerAgents = useMemo<RacerAgent[]>(() => {
+    if (!activeEvent || activeEvent.opponents <= 0) return [];
+    const startT = activeEvent.startIndex / ROAD_SAMPLE_COUNT;
+    return Array.from({ length: activeEvent.opponents }, (_, i) => {
+      const pair = RACER_COLORS[i % RACER_COLORS.length];
+      const gridBack = Math.floor((i + 1) / 2) * 0.0045;
+      const lane = i % 2 === 0 ? 3.5 : -3.5;
+      const t = (startT - gridBack + 1) % 1;
+      return {
+        id: `racer-${i}`,
+        t,
+        startT: t,
+        progress: -gridBack,
+        speedMs: 0,
+        targetSpeedMs: 44 + i * 3.5, // ~158 - 196 km/h
+        laneOffset: lane,
+        bodyColor: pair.body,
+        accentColor: pair.accent,
+        carSpecIndex: i % CARS.length,
+        visuals: { steerAngle: 0, wheelSpin: 0, isBraking: false, nitroActive: false },
+      };
+    });
+  }, [activeEvent]);
+
+  const raceState = useRef({
+    status: 'idle' as 'idle' | 'countdown' | 'racing' | 'finished',
+    countdownTimer: 3.2,
+    lastBeep: 4,
+    elapsedTime: 0,
+    lap: 1,
+    checkpointIdx: 0,
+    aiPushTimer: 0,
+  });
+
+  // Reset race state whenever event or resetCounter changes
+  useEffect(() => {
+    const r = raceState.current;
+    if (activeEvent) {
+      r.status = 'countdown';
+      r.countdownTimer = 3.2;
+      r.lastBeep = 4;
+      r.elapsedTime = 0;
+      r.lap = 1;
+      r.checkpointIdx = 0;
+      onControlsLockedChange(true);
+
+      // Reset AI racers to starting grid
+      racerAgents.forEach((agent) => {
+        agent.t = agent.startT;
+        agent.progress = -0.004;
+        agent.speedMs = 0;
+      });
+    } else {
+      r.status = 'idle';
+      onControlsLockedChange(false);
+    }
+  }, [activeEvent, resetCounter, racerAgents, onControlsLockedChange]);
+
+  const upVec = useMemo(() => new THREE.Vector3(0, 1, 0), []);
+  const tmpPt = useMemo(() => new THREE.Vector3(), []);
+  const tmpTan = useMemo(() => new THREE.Vector3(), []);
+  const tmpRight = useMemo(() => new THREE.Vector3(), []);
+  const tmpQuat = useMemo(() => new THREE.Quaternion(), []);
+  const tmpEuler = useMemo(() => new THREE.Euler(), []);
+
+  const placeOnSpline = (
+    rb: RapierRigidBody | null,
+    t: number,
+    laneOffset: number,
+    reverseDir: boolean
+  ) => {
+    if (!rb) return { x: 0, z: 0, yaw: 0 };
+    const safeT = ((t % 1) + 1) % 1;
+    MAIN_ROAD_CURVE.getPointAt(safeT, tmpPt);
+    MAIN_ROAD_CURVE.getTangentAt(safeT, tmpTan).normalize();
+    if (reverseDir) tmpTan.negate();
+    tmpRight.crossVectors(tmpTan, upVec).normalize();
+
+    const x = tmpPt.x + tmpRight.x * laneOffset;
+    const y = tmpPt.y + 0.16;
+    const z = tmpPt.z + tmpRight.z * laneOffset;
+    const yaw = Math.atan2(tmpTan.x, tmpTan.z);
+
+    // Pitch along road slope
+    const pitch = -Math.asin(Math.max(-0.5, Math.min(0.5, tmpTan.y)));
+    tmpEuler.set(pitch, yaw, 0, 'YXZ');
+    tmpQuat.setFromEuler(tmpEuler);
+
+    rb.setNextKinematicTranslation({ x, y, z });
+    rb.setNextKinematicRotation({ x: tmpQuat.x, y: tmpQuat.y, z: tmpQuat.z, w: tmpQuat.w });
+    return { x, z, yaw };
+  };
+
+  useFrame((_, rawDt) => {
+    if (paused) return;
+    const dt = Math.min(rawDt, 0.05);
+    const rs = raceState.current;
+    const store = useGameStore.getState();
+
+    const aiList: Array<{ id: string; x: number; z: number; yaw: number; isRacer: boolean; color: string }> = [];
+
+    // 1. Update AI Traffic
+    if (settings.showTraffic) {
+      trafficAgents.forEach((agent, idx) => {
+        agent.t = (agent.t + agent.speedT * dt + 1) % 1;
+        agent.visuals.wheelSpin += Math.abs(agent.speedT) * 2600 * dt * 0.15;
+        const pos = placeOnSpline(
+          trafficRefs.current[idx] ?? null,
+          agent.t,
+          Math.abs(agent.laneOffset),
+          agent.speedT < 0
+        );
+        aiList.push({
+          id: agent.id,
+          x: pos.x,
+          z: pos.z,
+          yaw: pos.yaw,
+          isRacer: false,
+          color: '#64748B',
+        });
+      });
+    }
+
+    // 2. Race Director & Countdown
+    if (activeEvent) {
+      if (rs.status === 'countdown') {
+        rs.countdownTimer -= dt;
+        const ceilVal = Math.max(0, Math.ceil(rs.countdownTimer));
+        if (ceilVal < rs.lastBeep && ceilVal >= 1) {
+          rs.lastBeep = ceilVal;
+          soundEngine.playBeep(false, settings.sfxVolume);
+          store.setTelemetry({ countdownValue: ceilVal, raceStatus: 'countdown' });
+        }
+        // Position racers on grid while waiting
+        racerAgents.forEach((agent, idx) => {
+          const pos = placeOnSpline(racerRefs.current[idx] ?? null, agent.t, agent.laneOffset, false);
+          aiList.push({
+            id: agent.id,
+            x: pos.x,
+            z: pos.z,
+            yaw: pos.yaw,
+            isRacer: true,
+            color: agent.accentColor,
+          });
+        });
+
+        rs.aiPushTimer += dt;
+        if (rs.aiPushTimer >= 0.15) {
+          rs.aiPushTimer = 0;
+          store.setTelemetry({ aiPositions: aiList });
+        }
+
+        if (rs.countdownTimer <= 0) {
+          rs.status = 'racing';
+          onControlsLockedChange(false);
+          soundEngine.playBeep(true, settings.sfxVolume);
+          store.setTelemetry({ countdownValue: 0, raceStatus: 'racing' });
+        }
+      } else if (rs.status === 'racing') {
+        rs.elapsedTime += dt;
+
+        // Advance AI racing opponents
+        racerAgents.forEach((agent, idx) => {
+          // Subtle speed variation so races feel dynamic
+          const wave = Math.sin(rs.elapsedTime * 0.7 + idx * 1.9) * 5.5;
+          const desired = agent.targetSpeedMs + wave;
+          agent.speedMs = THREE.MathUtils.lerp(agent.speedMs, desired, dt * 0.85);
+          const dT = (agent.speedMs * dt) / curveLen;
+          agent.t = (agent.t + dT) % 1;
+          agent.progress += dT;
+          agent.visuals.wheelSpin += (agent.speedMs * dt) / 0.35;
+
+          const pos = placeOnSpline(racerRefs.current[idx] ?? null, agent.t, agent.laneOffset, false);
+          aiList.push({
+            id: agent.id,
+            x: pos.x,
+            z: pos.z,
+            yaw: pos.yaw,
+            isRacer: true,
+            color: agent.accentColor,
+          });
+        });
+
+        // Check active checkpoint proximity
+        const cpRoadIdx = activeEvent.checkpointIndices[rs.checkpointIdx];
+        const cpSample = ROAD_SAMPLES[cpRoadIdx % ROAD_SAMPLE_COUNT];
+        const pPos = playerPosRef.current;
+        const distToCp = Math.hypot(pPos.x - cpSample.position.x, pPos.z - cpSample.position.z);
+
+        if (distToCp < 18.5) {
+          soundEngine.playBeep(true, settings.sfxVolume * 0.7);
+          const nextCp = rs.checkpointIdx + 1;
+
+          if (nextCp >= activeEvent.checkpointIndices.length) {
+            if (rs.lap < activeEvent.laps) {
+              rs.lap += 1;
+              rs.checkpointIdx = 0;
+            } else {
+              // Event Finished!
+              rs.status = 'finished';
+              onControlsLockedChange(false);
+
+              // Calculate rank against AI opponents
+              const playerProgress = rs.lap;
+              let rank = 1;
+              racerAgents.forEach((a) => {
+                if (a.progress >= playerProgress - 0.01) rank++;
+              });
+
+              const curTel = store.telemetry;
+              const finalDrift = curTel.totalDriftScore + curTel.driftScoreCurrent;
+              store.recordEventCompletion(activeEvent.id, {
+                timeSec: rs.elapsedTime,
+                driftScore: finalDrift,
+                position: rank,
+              });
+              store.setTelemetry({
+                raceStatus: 'finished',
+                finishPosition: rank,
+                finishTimeSec: rs.elapsedTime,
+                finishDriftScore: finalDrift,
+                playerRank: rank,
+              });
+            }
+          } else {
+            rs.checkpointIdx = nextCp;
+          }
+        }
+
+        // Rank estimation during race
+        const playerFrac =
+          (rs.lap - 1) + rs.checkpointIdx / Math.max(1, activeEvent.checkpointIndices.length);
+        let rank = 1;
+        racerAgents.forEach((a) => {
+          if (a.progress > playerFrac) rank++;
+        });
+
+        rs.aiPushTimer += dt;
+        if (rs.aiPushTimer >= 0.08) {
+          rs.aiPushTimer = 0;
+          store.setTelemetry({
+            elapsedTimeSec: rs.elapsedTime,
+            currentLap: rs.lap,
+            currentCheckpoint: rs.checkpointIdx,
+            playerRank: rank,
+            aiPositions: aiList,
+          });
+        }
+      }
+    } else {
+      // Free Roam AI list update
+      rs.aiPushTimer += dt;
+      if (rs.aiPushTimer >= 0.1) {
+        rs.aiPushTimer = 0;
+        store.setTelemetry({ aiPositions: aiList });
+      }
+    }
+  });
+
+  // Current checkpoint gate position for 3D marker
+  const currentCpSample = useMemo(() => {
+    if (!activeEvent) return null;
+    const cpIdx = activeEvent.checkpointIndices[raceState.current.checkpointIdx] ?? activeEvent.startIndex;
+    return ROAD_SAMPLES[cpIdx % ROAD_SAMPLE_COUNT];
+  }, [activeEvent]);
+
+  const cpGateIndex = useGameStore((s) => s.telemetry.currentCheckpoint);
+  const activeGateSample = useMemo(() => {
+    if (!activeEvent) return currentCpSample;
+    const cpIdx = activeEvent.checkpointIndices[cpGateIndex] ?? activeEvent.startIndex;
+    return ROAD_SAMPLES[cpIdx % ROAD_SAMPLE_COUNT];
+  }, [activeEvent, cpGateIndex, currentCpSample]);
+
+  return (
+    <group>
+      {/* AI Traffic RigidBodies */}
+      {settings.showTraffic &&
+        trafficAgents.map((agent, idx) => (
+          <RigidBody
+            key={agent.id}
+            ref={(el) => {
+              trafficRefs.current[idx] = el;
+            }}
+            type="kinematicPosition"
+            colliders={false}
+          >
+            <CuboidCollider args={[0.92, 0.45, 2.1]} position={[0, 0.6, 0]} />
+            <CarModel
+              spec={CARS[agent.carSpecIndex]}
+              bodyColor={agent.bodyColor}
+              accentColor={agent.accentColor}
+              rimColor="#CBD5E1"
+              headlightsOn={settings.weather === 'night' || settings.weather === 'rain'}
+              driveVisualsRef={{ current: agent.visuals }}
+            />
+          </RigidBody>
+        ))}
+
+      {/* AI Racing Opponents */}
+      {racerAgents.map((agent, idx) => (
+        <RigidBody
+          key={agent.id}
+          ref={(el) => {
+            racerRefs.current[idx] = el;
+          }}
+          type="kinematicPosition"
+          colliders={false}
+        >
+          <CuboidCollider args={[0.92, 0.45, 2.1]} position={[0, 0.6, 0]} />
+          <CarModel
+            spec={CARS[agent.carSpecIndex]}
+            bodyColor={agent.bodyColor}
+            accentColor={agent.accentColor}
+            rimColor="#E2E8F0"
+            headlightsOn={settings.weather === 'night' || settings.weather === 'rain'}
+            driveVisualsRef={{ current: agent.visuals }}
+          />
+        </RigidBody>
+      ))}
+
+      {/* Active Glowing 3D Checkpoint Gate */}
+      {activeEvent && activeGateSample && (
+        <group
+          position={[
+            activeGateSample.position.x,
+            activeGateSample.position.y,
+            activeGateSample.position.z,
+          ]}
+          rotation={[0, activeGateSample.yaw, 0]}
+        >
+          <mesh position={[-8.4, 4.2, 0]}>
+            <cylinderGeometry args={[0.35, 0.45, 8.4, 10]} />
+            <meshStandardMaterial
+              color="#168BFF"
+              emissive="#168BFF"
+              emissiveIntensity={2.2}
+            />
+          </mesh>
+          <mesh position={[8.4, 4.2, 0]}>
+            <cylinderGeometry args={[0.35, 0.45, 8.4, 10]} />
+            <meshStandardMaterial
+              color="#168BFF"
+              emissive="#168BFF"
+              emissiveIntensity={2.2}
+            />
+          </mesh>
+          <mesh position={[0, 8.2, 0]}>
+            <boxGeometry args={[17.4, 0.65, 0.65]} />
+            <meshStandardMaterial
+              color="#F2F6FF"
+              emissive="#168BFF"
+              emissiveIntensity={2.5}
+            />
+          </mesh>
+          {/* Ground glowing zone */}
+          <mesh position={[0, 0.08, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[7.2, 8.6, 32]} />
+            <meshBasicMaterial color="#168BFF" transparent opacity={0.55} side={THREE.DoubleSide} />
+          </mesh>
+        </group>
+      )}
+    </group>
+  );
+};

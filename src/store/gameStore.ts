@@ -1,0 +1,334 @@
+import { create } from 'zustand';
+import {
+  BiomeId,
+  CameraMode,
+  EventRecord,
+  GameSettings,
+  LiveTelemetry,
+  RacingEvent,
+  ScreenId,
+} from '../types/game';
+import { CARS } from '../data/cars';
+import { BIOMES } from '../data/biomes';
+import { RACING_EVENTS } from '../data/events';
+import { getLoopSpawn } from '../world/worldMath';
+
+const STORAGE_KEY_SETTINGS = 'astrixor_settings_v1';
+const STORAGE_KEY_GARAGE = 'astrixor_garage_v1';
+const STORAGE_KEY_RECORDS = 'astrixor_records_v1';
+
+const DEFAULT_SETTINGS: GameSettings = {
+  speedUnit: 'kmh',
+  graphicsQuality: 'high',
+  weather: 'clear',
+  masterVolume: 0.7,
+  engineVolume: 0.75,
+  sfxVolume: 0.75,
+  steeringSensitivity: 1.0,
+  defaultCamera: 'chase',
+  showTraffic: true,
+};
+
+function loadJSON<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return { ...fallback, ...JSON.parse(raw) };
+  } catch {
+    return fallback;
+  }
+}
+
+function loadRecords(): Record<string, EventRecord> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_RECORDS);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+export interface CarCustomization {
+  bodyColor: string;
+  accentColor: string;
+  rimColor: string;
+}
+
+interface GarageState {
+  selectedCarId: string;
+  customizations: Record<string, CarCustomization>;
+}
+
+const DEFAULT_GARAGE: GarageState = {
+  selectedCarId: CARS[0].id,
+  customizations: Object.fromEntries(
+    CARS.map((c) => [
+      c.id,
+      {
+        bodyColor: c.defaultColor,
+        accentColor: c.defaultAccent,
+        rimColor: c.defaultRimColor,
+      },
+    ])
+  ),
+};
+
+const INITIAL_TELEMETRY: LiveTelemetry = {
+  speedKmh: 0,
+  rpm: 1100,
+  gear: 'N',
+  nitro: 100,
+  isDrifting: false,
+  driftScoreCurrent: 0,
+  driftMultiplier: 1,
+  totalDriftScore: 0,
+  currentBiome: 'city',
+  steerAngle: 0,
+  throttle: 0,
+  brake: 0,
+  position: [0, 3, -340],
+  heading: Math.PI / 2,
+  raceStatus: 'idle',
+  countdownValue: 3,
+  elapsedTimeSec: 0,
+  currentLap: 1,
+  totalLaps: 1,
+  currentCheckpoint: 0,
+  totalCheckpoints: 0,
+  playerRank: 1,
+  totalRacers: 1,
+  finishPosition: 1,
+  finishTimeSec: 0,
+  finishDriftScore: 0,
+  aiPositions: [],
+};
+
+interface GameStore {
+  screen: ScreenId;
+  previousScreen: ScreenId;
+  paused: boolean;
+  cameraMode: CameraMode;
+  selectedCarId: string;
+  customizations: Record<string, CarCustomization>;
+  activeEvent: RacingEvent | null;
+  spawnOverride: { pos: [number, number, number]; yaw: number; biome: BiomeId } | null;
+  resetCounter: number;
+  settings: GameSettings;
+  records: Record<string, EventRecord>;
+  telemetry: LiveTelemetry;
+
+  // Actions
+  setScreen: (screen: ScreenId) => void;
+  setPaused: (paused: boolean) => void;
+  togglePause: () => void;
+  cycleCamera: () => void;
+  setCameraMode: (mode: CameraMode) => void;
+  selectCar: (carId: string) => void;
+  updateCarCustomization: (carId: string, patch: Partial<CarCustomization>) => void;
+  startFreeRoam: (biomeId?: BiomeId) => void;
+  startEvent: (eventId: string) => void;
+  restartSession: () => void;
+  triggerRespawn: () => void;
+  updateSettings: (patch: Partial<GameSettings>) => void;
+  resetProgress: () => void;
+  setTelemetry: (patch: Partial<LiveTelemetry>) => void;
+  recordEventCompletion: (
+    eventId: string,
+    result: { timeSec: number; driftScore: number; position: number }
+  ) => void;
+}
+
+const initialSettings = loadJSON<GameSettings>(STORAGE_KEY_SETTINGS, DEFAULT_SETTINGS);
+const initialGarage = loadJSON<GarageState>(STORAGE_KEY_GARAGE, DEFAULT_GARAGE);
+
+export const useGameStore = create<GameStore>((set, get) => ({
+  screen: 'loading',
+  previousScreen: 'menu',
+  paused: false,
+  cameraMode: initialSettings.defaultCamera,
+  selectedCarId: initialGarage.selectedCarId,
+  customizations: initialGarage.customizations,
+  activeEvent: null,
+  spawnOverride: null,
+  resetCounter: 0,
+  settings: initialSettings,
+  records: loadRecords(),
+  telemetry: INITIAL_TELEMETRY,
+
+  setScreen: (screen) =>
+    set((state) => ({
+      previousScreen: state.screen === 'loading' ? 'menu' : state.screen,
+      screen,
+      paused: false,
+    })),
+
+  setPaused: (paused) => set({ paused }),
+
+  togglePause: () =>
+    set((state) => (state.screen === 'playing' ? { paused: !state.paused } : state)),
+
+  cycleCamera: () => {
+    const order: CameraMode[] = ['chase', 'close', 'hood', 'bumper', 'orbit'];
+    const cur = get().cameraMode;
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    set({ cameraMode: next });
+  },
+
+  setCameraMode: (cameraMode) => set({ cameraMode }),
+
+  selectCar: (selectedCarId) =>
+    set((state) => {
+      const next = { selectedCarId, customizations: state.customizations };
+      try {
+        localStorage.setItem(STORAGE_KEY_GARAGE, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return { selectedCarId };
+    }),
+
+  updateCarCustomization: (carId, patch) =>
+    set((state) => {
+      const existing = state.customizations[carId] ?? {
+        bodyColor: '#111827',
+        accentColor: '#168BFF',
+        rimColor: '#D6E2F5',
+      };
+      const updated = {
+        ...state.customizations,
+        [carId]: { ...existing, ...patch },
+      };
+      try {
+        localStorage.setItem(
+          STORAGE_KEY_GARAGE,
+          JSON.stringify({ selectedCarId: state.selectedCarId, customizations: updated })
+        );
+      } catch {
+        // ignore
+      }
+      return { customizations: updated };
+    }),
+
+  startFreeRoam: (biomeId = 'city') => {
+    const biome = BIOMES.find((b) => b.id === biomeId) ?? BIOMES[0];
+    const spawn = getLoopSpawn(biome.spawnLoopIndex, -3);
+    set((state) => ({
+      screen: 'playing',
+      paused: false,
+      activeEvent: null,
+      spawnOverride: {
+        pos: spawn.pos,
+        yaw: spawn.yaw,
+        biome: biome.id,
+      },
+      cameraMode: state.settings.defaultCamera,
+      resetCounter: state.resetCounter + 1,
+      telemetry: {
+        ...INITIAL_TELEMETRY,
+        position: spawn.pos,
+        heading: spawn.yaw,
+        currentBiome: biome.id,
+        raceStatus: 'idle',
+      },
+    }));
+  },
+
+  startEvent: (eventId) => {
+    const ev = RACING_EVENTS.find((e) => e.id === eventId) ?? RACING_EVENTS[0];
+    set((state) => ({
+      screen: 'playing',
+      paused: false,
+      activeEvent: ev,
+      spawnOverride: null,
+      cameraMode: state.settings.defaultCamera,
+      settings: { ...state.settings, weather: ev.weatherPreset },
+      resetCounter: state.resetCounter + 1,
+      telemetry: {
+        ...INITIAL_TELEMETRY,
+        currentBiome: ev.biome,
+        raceStatus: 'countdown',
+        countdownValue: 3,
+        totalLaps: ev.laps,
+        totalCheckpoints: ev.checkpointIndices.length,
+        totalRacers: ev.opponents + 1,
+      },
+    }));
+  },
+
+  restartSession: () =>
+    set((state) => ({
+      paused: false,
+      resetCounter: state.resetCounter + 1,
+      telemetry: {
+        ...INITIAL_TELEMETRY,
+        raceStatus: state.activeEvent ? 'countdown' : 'idle',
+        countdownValue: 3,
+        totalLaps: state.activeEvent?.laps ?? 1,
+        totalCheckpoints: state.activeEvent?.checkpointIndices.length ?? 0,
+        totalRacers: (state.activeEvent?.opponents ?? 0) + 1,
+      },
+    })),
+
+  triggerRespawn: () =>
+    set((state) => ({
+      paused: false,
+      resetCounter: state.resetCounter + 1,
+    })),
+
+  updateSettings: (patch) =>
+    set((state) => {
+      const next = { ...state.settings, ...patch };
+      try {
+        localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return { settings: next };
+    }),
+
+  resetProgress: () => {
+    try {
+      localStorage.removeItem(STORAGE_KEY_RECORDS);
+    } catch {
+      // ignore
+    }
+    set({ records: {} });
+  },
+
+  setTelemetry: (patch) =>
+    set((state) => ({
+      telemetry: { ...state.telemetry, ...patch },
+    })),
+
+  recordEventCompletion: (eventId, result) =>
+    set((state) => {
+      const prev = state.records[eventId] ?? { completed: false };
+      const nextRec: EventRecord = {
+        completed: true,
+        bestTimeSec:
+          prev.bestTimeSec !== undefined
+            ? Math.min(prev.bestTimeSec, result.timeSec)
+            : result.timeSec,
+        bestDriftScore:
+          prev.bestDriftScore !== undefined
+            ? Math.max(prev.bestDriftScore, result.driftScore)
+            : result.driftScore,
+        bestPosition:
+          prev.bestPosition !== undefined
+            ? Math.min(prev.bestPosition, result.position)
+            : result.position,
+      };
+      const updated = { ...state.records, [eventId]: nextRec };
+      try {
+        localStorage.setItem(STORAGE_KEY_RECORDS, JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      return { records: updated };
+    }),
+}));
+
+if (typeof window !== 'undefined') {
+  (window as unknown as { __ASTRIXOR_STORE__?: typeof useGameStore }).__ASTRIXOR_STORE__ =
+    useGameStore;
+}
