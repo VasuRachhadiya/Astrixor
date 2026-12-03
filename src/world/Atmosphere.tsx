@@ -1,7 +1,7 @@
 import React, { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { Sky, Stars } from '@react-three/drei';
+import { Sky, Stars, Environment, Lightformer } from '@react-three/drei';
 import { WeatherMode } from '../types/game';
 
 interface AtmosphereProps {
@@ -100,6 +100,26 @@ export const Atmosphere: React.FC<AtmosphereProps> = ({
     <>
       <color attach="background" args={[config.bg]} />
       <fog attach="fog" args={[config.fogColor, config.fogNear, config.fogFar]} />
+
+      {/* Local Procedural Sky/Horizon Reflections for Realistic Car Clearcoat */}
+      <Environment resolution={128} frames={1}>
+        <Lightformer
+          form="rect"
+          intensity={weather === 'night' ? 1.4 : 2.6}
+          position={[0, 12, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+          scale={[30, 30, 1]}
+          color={weather === 'sunset' ? '#FFB07A' : weather === 'night' ? '#3B82F6' : '#E0F2FE'}
+        />
+        <Lightformer
+          form="rect"
+          intensity={1.6}
+          position={[0, 2, 16]}
+          rotation={[0, Math.PI, 0]}
+          scale={[24, 4, 1]}
+          color={weather === 'night' ? '#168BFF' : '#FFFFFF'}
+        />
+      </Environment>
 
       {weather === 'clear' && (
         <Sky sunPosition={config.sunPos} turbidity={4} rayleigh={1.4} mieCoefficient={0.005} />

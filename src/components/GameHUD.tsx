@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Camera, Flame, Pause, RotateCcw, Trophy } from 'lucide-react';
 import { AstrixorLogo } from './AstrixorLogo';
 import { MiniMap } from './MiniMap';
 import { useGameStore } from '../store/gameStore';
 import { soundEngine } from '../audio/soundEngine';
+import { isTouchDevice } from '../vehicles/touchInput';
 
 function formatRaceTime(sec: number): string {
   const mins = Math.floor(sec / 60);
@@ -29,8 +30,20 @@ export const GameHUD: React.FC = () => {
   const speedLabel = settings.speedUnit === 'mph' ? 'MPH' : 'KM/H';
   const rpmPct = Math.max(0, Math.min(100, ((telemetry.rpm - 1000) / 8000) * 100));
 
+  const [isMobileOrTouch, setIsMobileOrTouch] = useState(false);
+  useEffect(() => {
+    const check = () => setIsMobileOrTouch(isTouchDevice() || window.innerWidth <= 900);
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, []);
+
+  const showTouchLayout =
+    settings.touchControls === 'on' || (settings.touchControls === 'auto' && isMobileOrTouch);
+
   return (
     <div
+      className={`hud-shell ${showTouchLayout ? 'with-touch' : ''}`}
       style={{
         position: 'fixed',
         inset: 0,
@@ -39,7 +52,6 @@ export const GameHUD: React.FC = () => {
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        padding: '22px 28px 30px',
       }}
     >
       {/* Top HUD Row */}
@@ -340,21 +352,19 @@ export const GameHUD: React.FC = () => {
 
         {/* Glass Digital Speedometer & RPM Cluster */}
         <div
-          className="glass-panel"
+          className="glass-panel hud-speed-card"
           style={{
-            padding: '16px 22px',
             borderRadius: 14,
-            minWidth: 270,
             display: 'flex',
             flexDirection: 'column',
-            gap: 10,
+            gap: 8,
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
             <div>
               <span
                 data-testid="hud-speed"
-                className="font-mono-num"
+                className="font-mono-num hud-speed-val"
                 style={{ fontSize: '2.75rem', fontWeight: 800, lineHeight: 1, color: '#F2F6FF' }}
               >
                 {displayedSpeed}

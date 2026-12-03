@@ -9,6 +9,7 @@ import { SettingsScreen } from './screens/SettingsScreen';
 import { GameCanvas } from './world/GameCanvas';
 import { GameHUD } from './components/GameHUD';
 import { PauseMenu } from './components/PauseMenu';
+import { TouchControls } from './components/TouchControls';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -75,6 +76,7 @@ export function App() {
         <>
           <GameCanvas />
           <GameHUD />
+          <TouchControls />
           <PauseMenu />
         </>
       )}

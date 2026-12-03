@@ -27,6 +27,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   steeringSensitivity: 1.0,
   defaultCamera: 'chase',
   showTraffic: true,
+  touchControls: 'auto',
 };
 
 function loadJSON<T>(key: string, fallback: T): T {

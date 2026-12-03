@@ -33,19 +33,19 @@ export const EventsScreen: React.FC = () => {
 
   return (
     <div
+      className="screen-shell"
       style={{
         position: 'fixed',
         inset: 0,
         background: 'radial-gradient(circle at 25% 20%, #101827 0%, #080B12 75%)',
         display: 'flex',
         flexDirection: 'column',
-        padding: '28px 42px',
         overflowY: 'auto',
       }}
     >
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 28 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <button
             className="btn-secondary"
             onClick={() => setScreen('menu')}
@@ -53,7 +53,7 @@ export const EventsScreen: React.FC = () => {
               display: 'inline-flex',
               alignItems: 'center',
               gap: 8,
-              padding: '10px 16px',
+              padding: '10px 14px',
               borderRadius: 8,
               fontWeight: 700,
               letterSpacing: '0.1em',
@@ -63,7 +63,7 @@ export const EventsScreen: React.FC = () => {
           </button>
           <AstrixorLogo size="sm" />
           <span
-            className="font-display"
+            className="font-display screen-subtitle-tag"
             style={{
               fontSize: '0.9rem',
               letterSpacing: '0.2em',
@@ -81,8 +81,8 @@ export const EventsScreen: React.FC = () => {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))',
-          gap: 18,
+          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+          gap: 16,
         }}
       >
         {RACING_EVENTS.map((ev) => {

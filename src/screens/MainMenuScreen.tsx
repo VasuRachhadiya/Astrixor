@@ -31,7 +31,7 @@ export const MainMenuScreen: React.FC = () => {
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#080B12', overflow: 'hidden' }}>
       {/* Live 3D Showroom Car Background */}
-      <div style={{ position: 'absolute', inset: 0, left: '12%' }}>
+      <div className="menu-stage-bg">
         <ShowroomStage
           car={selectedCar}
           bodyColor={custom.bodyColor}
@@ -53,7 +53,7 @@ export const MainMenuScreen: React.FC = () => {
 
       {/* Main Content Layout */}
       <div
-        className="animate-in"
+        className="animate-in menu-shell"
         style={{
           position: 'relative',
           zIndex: 10,
@@ -61,15 +61,15 @@ export const MainMenuScreen: React.FC = () => {
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          padding: '44px 56px',
+          overflowY: 'auto',
         }}
       >
         {/* Top Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
           <AstrixorLogo size="lg" showTagline />
 
           <div
-            className="glass-subtle"
+            className="glass-subtle menu-top-meta"
             style={{
               padding: '10px 18px',
               borderRadius: 10,
@@ -172,7 +172,7 @@ export const MainMenuScreen: React.FC = () => {
           }}
         >
           <div
-            className="glass-subtle"
+            className="glass-subtle menu-controls-hint"
             style={{
               padding: '10px 18px',
               borderRadius: 10,
@@ -192,7 +192,7 @@ export const MainMenuScreen: React.FC = () => {
           </div>
 
           <div
-            className="glass-subtle"
+            className="glass-subtle menu-controls-hint"
             style={{
               padding: '12px 18px',
               borderRadius: 10,

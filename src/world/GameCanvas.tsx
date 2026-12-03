@@ -16,10 +16,10 @@ export const GameCanvas: React.FC = () => {
   const [controlsLocked, setControlsLocked] = useState(false);
 
   return (
-    <div style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
+    <div style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none' }}>
       <Canvas
         shadows={settings.graphicsQuality !== 'low'}
-        dpr={settings.graphicsQuality === 'high' ? [1, 1.75] : [1, 1.25]}
+        dpr={settings.graphicsQuality === 'high' ? [1, 1.5] : [1, 1.15]}
         camera={{ fov: 60, near: 0.25, far: 1800, position: [0, 6, -850] }}
         gl={{ antialias: settings.graphicsQuality !== 'low', powerPreference: 'high-performance' }}
       >

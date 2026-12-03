@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, ContactShadows } from '@react-three/drei';
+import { OrbitControls, ContactShadows, Environment, Lightformer } from '@react-three/drei';
 import { CarModel } from '../vehicles/CarModel';
 import { CarSpec } from '../types/game';
 
@@ -66,6 +66,14 @@ export const ShowroomStage: React.FC<ShowroomStageProps> = ({
     >
       <color attach="background" args={['#080B12']} />
       <fog attach="fog" args={['#080B12', 12, 34]} />
+
+      {/* Local Procedural Studio Reflections for Clearcoat Car Paint & Glass */}
+      <Environment resolution={256} frames={1}>
+        <Lightformer form="rect" intensity={3.2} position={[0, 7, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[12, 5, 1]} color="#F2F6FF" />
+        <Lightformer form="rect" intensity={2.4} position={[-7, 3, 4]} rotation={[0, Math.PI / 2, 0]} scale={[10, 3, 1]} color="#168BFF" />
+        <Lightformer form="rect" intensity={2.0} position={[7, 3, -3]} rotation={[0, -Math.PI / 2, 0]} scale={[10, 3, 1]} color="#93C5FD" />
+        <Lightformer form="ring" intensity={1.8} position={[0, 4, -8]} scale={5} color="#FFFFFF" />
+      </Environment>
 
       <ambientLight intensity={1.15} color="#DCE9FF" />
       <hemisphereLight args={['#8FC5FF', '#141B29', 0.9]} />

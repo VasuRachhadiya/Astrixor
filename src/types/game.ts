@@ -93,6 +93,7 @@ export interface GameSettings {
   steeringSensitivity: number;
   defaultCamera: CameraMode;
   showTraffic: boolean;
+  touchControls: 'auto' | 'on' | 'off';
 }
 
 export interface LiveTelemetry {

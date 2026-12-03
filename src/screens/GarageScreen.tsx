@@ -28,9 +28,9 @@ export const GarageScreen: React.FC = () => {
   };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: '#080B12', overflow: 'hidden' }}>
+    <div style={{ position: 'fixed', inset: 0, background: '#080B12', overflowY: 'auto', overflowX: 'hidden' }}>
       {/* Interactive 3D Garage Showroom */}
-      <div style={{ position: 'absolute', inset: 0 }}>
+      <div className="garage-stage" style={{ position: 'absolute', inset: 0 }}>
         <ShowroomStage
           car={activeCar}
           bodyColor={custom.bodyColor}
@@ -42,17 +42,19 @@ export const GarageScreen: React.FC = () => {
 
       {/* Top Bar */}
       <div
+        className="screen-shell"
         style={{
           position: 'relative',
           zIndex: 10,
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          padding: '24px 36px',
           pointerEvents: 'none',
+          gap: 10,
+          flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 20, pointerEvents: 'auto' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, pointerEvents: 'auto' }}>
           <button
             className="btn-secondary"
             onClick={() => setScreen('menu')}
@@ -60,7 +62,7 @@ export const GarageScreen: React.FC = () => {
               display: 'inline-flex',
               alignItems: 'center',
               gap: 8,
-              padding: '10px 16px',
+              padding: '10px 14px',
               borderRadius: 8,
               fontWeight: 700,
               letterSpacing: '0.1em',
@@ -70,7 +72,7 @@ export const GarageScreen: React.FC = () => {
           </button>
           <AstrixorLogo size="sm" />
           <span
-            className="font-display"
+            className="font-display screen-subtitle-tag"
             style={{
               fontSize: '0.9rem',
               letterSpacing: '0.2em',
@@ -95,9 +97,9 @@ export const GarageScreen: React.FC = () => {
             display: 'inline-flex',
             alignItems: 'center',
             gap: 10,
-            padding: '12px 24px',
+            padding: '11px 20px',
             borderRadius: 8,
-            fontSize: '0.88rem',
+            fontSize: '0.84rem',
             fontWeight: 800,
             letterSpacing: '0.14em',
           }}
@@ -107,20 +109,7 @@ export const GarageScreen: React.FC = () => {
       </div>
 
       {/* Left Vehicle Selector */}
-      <div
-        style={{
-          position: 'absolute',
-          left: 36,
-          top: 96,
-          bottom: 32,
-          width: 320,
-          zIndex: 10,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 10,
-          overflowY: 'auto',
-        }}
-      >
+      <div className="garage-left">
         {CARS.map((car) => {
           const isSelected = car.id === activeCar.id;
           return (
@@ -157,21 +146,7 @@ export const GarageScreen: React.FC = () => {
       </div>
 
       {/* Right Specs & Livery Customization */}
-      <div
-        className="glass-panel"
-        style={{
-          position: 'absolute',
-          right: 36,
-          top: 96,
-          width: 340,
-          padding: 22,
-          borderRadius: 14,
-          zIndex: 10,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 18,
-        }}
-      >
+      <div className="glass-panel garage-right">
         <div>
           <div style={{ fontSize: '0.74rem', letterSpacing: '0.18em', color: '#168BFF' }}>
             PERFORMANCE TELEMETRY

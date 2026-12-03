@@ -35,19 +35,28 @@ export const ExploreWorldScreen: React.FC = () => {
 
   return (
     <div
+      className="screen-shell"
       style={{
         position: 'fixed',
         inset: 0,
         background: 'radial-gradient(circle at 60% 50%, #101827 0%, #080B12 75%)',
         display: 'flex',
         flexDirection: 'column',
-        padding: '28px 42px',
-        overflow: 'auto',
+        overflowY: 'auto',
       }}
     >
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 26 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: 22,
+          gap: 12,
+          flexWrap: 'wrap',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <button
             className="btn-secondary"
             onClick={() => setScreen('menu')}
@@ -55,7 +64,7 @@ export const ExploreWorldScreen: React.FC = () => {
               display: 'inline-flex',
               alignItems: 'center',
               gap: 8,
-              padding: '10px 16px',
+              padding: '10px 14px',
               borderRadius: 8,
               fontWeight: 700,
               letterSpacing: '0.1em',
@@ -65,7 +74,7 @@ export const ExploreWorldScreen: React.FC = () => {
           </button>
           <AstrixorLogo size="sm" />
           <span
-            className="font-display"
+            className="font-display screen-subtitle-tag"
             style={{
               fontSize: '0.9rem',
               letterSpacing: '0.2em',
@@ -89,9 +98,9 @@ export const ExploreWorldScreen: React.FC = () => {
             display: 'inline-flex',
             alignItems: 'center',
             gap: 10,
-            padding: '12px 24px',
+            padding: '11px 20px',
             borderRadius: 8,
-            fontSize: '0.88rem',
+            fontSize: '0.84rem',
             fontWeight: 800,
             letterSpacing: '0.14em',
           }}
@@ -101,16 +110,7 @@ export const ExploreWorldScreen: React.FC = () => {
       </div>
 
       {/* Main Split View */}
-      <div
-        style={{
-          flex: 1,
-          display: 'grid',
-          gridTemplateColumns: '1.15fr 1fr',
-          gap: 28,
-          alignItems: 'center',
-          minHeight: 0,
-        }}
-      >
+      <div className="explore-grid" style={{ flex: 1 }}>
         {/* Interactive Tactical World Map */}
         <div
           className="glass-panel"

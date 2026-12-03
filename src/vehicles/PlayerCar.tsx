@@ -13,6 +13,7 @@ import {
   getTerrainHeight,
 } from '../world/worldMath';
 import { soundEngine } from '../audio/soundEngine';
+import { resetTouchControls, touchControlsState } from './touchInput';
 
 interface PlayerCarProps {
   playerPosRef: React.MutableRefObject<THREE.Vector3>;
@@ -217,6 +218,7 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
         handbrake: false,
         nitro: false,
       };
+      resetTouchControls();
     };
 
     const onPointerDown = (e: PointerEvent) => {
@@ -339,13 +341,16 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
     }
 
     const keys = keysRef.current;
+    const touch = touchControlsState;
     const canDrive = !controlsLocked;
 
-    const rawThrottle = canDrive && keys.forward ? 1 : 0;
-    const rawBrake = canDrive && keys.backward ? 1 : 0;
-    const rawSteer = canDrive ? (keys.left ? 1 : 0) - (keys.right ? 1 : 0) : 0;
-    const handbrake = canDrive && keys.handbrake;
-    const wantNitro = canDrive && keys.nitro && rawThrottle > 0 && s.nitro > 1;
+    const rawThrottle = canDrive && (keys.forward || touch.forward) ? 1 : 0;
+    const rawBrake = canDrive && (keys.backward || touch.backward) ? 1 : 0;
+    const rawSteer = canDrive
+      ? (keys.left || touch.left ? 1 : 0) - (keys.right || touch.right ? 1 : 0)
+      : 0;
+    const handbrake = canDrive && (keys.handbrake || touch.handbrake);
+    const wantNitro = canDrive && (keys.nitro || touch.nitro) && rawThrottle > 0 && s.nitro > 1;
 
     // 4-Wheel Raycast Suspension
     const wheelRadius = 0.35;

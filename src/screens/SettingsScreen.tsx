@@ -15,19 +15,19 @@ export const SettingsScreen: React.FC = () => {
 
   return (
     <div
+      className="screen-shell"
       style={{
         position: 'fixed',
         inset: 0,
         background: 'radial-gradient(circle at 30% 20%, #101827 0%, #080B12 75%)',
         display: 'flex',
         flexDirection: 'column',
-        padding: '28px 42px',
         overflowY: 'auto',
       }}
     >
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 28 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <button
             className="btn-secondary"
             onClick={() => setScreen(backTarget)}
@@ -35,7 +35,7 @@ export const SettingsScreen: React.FC = () => {
               display: 'inline-flex',
               alignItems: 'center',
               gap: 8,
-              padding: '10px 16px',
+              padding: '10px 14px',
               borderRadius: 8,
               fontWeight: 700,
               letterSpacing: '0.1em',
@@ -45,7 +45,7 @@ export const SettingsScreen: React.FC = () => {
           </button>
           <AstrixorLogo size="sm" />
           <span
-            className="font-display"
+            className="font-display screen-subtitle-tag"
             style={{
               fontSize: '0.9rem',
               letterSpacing: '0.2em',
@@ -62,8 +62,8 @@ export const SettingsScreen: React.FC = () => {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
-          gap: 20,
+          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+          gap: 18,
           maxWidth: 1180,
         }}
       >
@@ -114,6 +114,22 @@ export const SettingsScreen: React.FC = () => {
             >
               {settings.showTraffic ? 'ENABLED' : 'OFF'}
             </button>
+          </div>
+
+          <div>
+            <div style={{ fontSize: '0.82rem', color: '#93A4BE', marginBottom: 8 }}>PHONE TOUCH CONTROLS</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+              {(['auto', 'on', 'off'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  onClick={() => updateSettings({ touchControls: mode })}
+                  className={settings.touchControls === mode ? 'btn-primary' : 'btn-secondary'}
+                  style={{ padding: '8px', borderRadius: 6, textTransform: 'uppercase', fontWeight: 700 }}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

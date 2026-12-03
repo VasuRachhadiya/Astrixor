@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CITY_AVENUES,
   ROAD_SAMPLES,
@@ -11,6 +11,17 @@ export const MiniMap: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const telemetry = useGameStore((s) => s.telemetry);
   const activeEvent = useGameStore((s) => s.activeEvent);
+  const [compact, setCompact] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth <= 900
+  );
+
+  useEffect(() => {
+    const onResize = () => setCompact(window.innerWidth <= 900);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const size = compact ? 124 : 200;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -18,10 +29,9 @@ export const MiniMap: React.FC = () => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const size = 200;
     const half = size / 2;
     const radius = half - 3;
-    const scale = 0.17; // 1 meter -> 0.17px (~580m radar radius)
+    const scale = compact ? 0.115 : 0.17;
 
     ctx.clearRect(0, 0, size, size);
 
@@ -191,20 +201,20 @@ export const MiniMap: React.FC = () => {
     ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.restore();
-  }, [telemetry, activeEvent]);
+  }, [telemetry, activeEvent, size, compact]);
 
   return (
-    <div style={{ position: 'relative', width: 200, height: 200 }}>
-      <canvas ref={canvasRef} width={200} height={200} />
+    <div style={{ position: 'relative', width: size, height: size }}>
+      <canvas ref={canvasRef} width={size} height={size} />
       <div
         className="font-display"
         style={{
           position: 'absolute',
-          bottom: -20,
+          bottom: -18,
           left: '50%',
           transform: 'translateX(-50%)',
-          fontSize: '0.68rem',
-          letterSpacing: '0.16em',
+          fontSize: compact ? '0.58rem' : '0.68rem',
+          letterSpacing: '0.14em',
           color: '#93A4BE',
           whiteSpace: 'nowrap',
         }}
