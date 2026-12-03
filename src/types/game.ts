@@ -83,6 +83,8 @@ export interface EventRecord {
   completed: boolean;
 }
 
+export type MobileSteerMode = 'buttons' | 'wheel' | 'tilt';
+
 export interface GameSettings {
   speedUnit: 'kmh' | 'mph';
   graphicsQuality: GraphicsQuality;
@@ -94,6 +96,7 @@ export interface GameSettings {
   defaultCamera: CameraMode;
   showTraffic: boolean;
   touchControls: 'auto' | 'on' | 'off';
+  mobileSteerMode: MobileSteerMode;
 }
 
 export interface LiveTelemetry {

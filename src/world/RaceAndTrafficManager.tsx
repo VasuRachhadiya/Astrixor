@@ -60,9 +60,9 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
 
   const curveLen = useMemo(() => MAIN_ROAD_CURVE.getLength(), []);
 
-  // Create AI Traffic agents
+  // Create AI Traffic agents (lean count for zero lag on phones & laptops)
   const trafficAgents = useMemo<TrafficAgent[]>(() => {
-    const count = 12;
+    const count = 6;
     return Array.from({ length: count }, (_, i) => ({
       id: `traffic-${i}`,
       t: ((i / count) + 0.06) % 1,
@@ -369,6 +369,7 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
               accentColor={agent.accentColor}
               rimColor="#CBD5E1"
               headlightsOn={settings.weather === 'night' || settings.weather === 'rain'}
+              simplified
               driveVisualsRef={{ current: agent.visuals }}
             />
           </RigidBody>
@@ -391,6 +392,7 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
             accentColor={agent.accentColor}
             rimColor="#E2E8F0"
             headlightsOn={settings.weather === 'night' || settings.weather === 'rain'}
+            simplified
             driveVisualsRef={{ current: agent.visuals }}
           />
         </RigidBody>

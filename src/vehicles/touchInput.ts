@@ -3,6 +3,7 @@ export interface TouchControlState {
   backward: boolean;
   left: boolean;
   right: boolean;
+  steerAxis: number; // continuous analog steering [-1 (right) .. +1 (left)] for wheel/tilt
   handbrake: boolean;
   nitro: boolean;
 }
@@ -12,6 +13,7 @@ export const touchControlsState: TouchControlState = {
   backward: false,
   left: false,
   right: false,
+  steerAxis: 0,
   handbrake: false,
   nitro: false,
 };
@@ -21,6 +23,7 @@ export function resetTouchControls() {
   touchControlsState.backward = false;
   touchControlsState.left = false;
   touchControlsState.right = false;
+  touchControlsState.steerAxis = 0;
   touchControlsState.handbrake = false;
   touchControlsState.nitro = false;
 }

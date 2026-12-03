@@ -263,6 +263,11 @@ body,
     display: none !important;
   }
 
+  .mobile-title-pill {
+    display: inline-flex !important;
+    align-items: center;
+  }
+
   .screen-shell {
     padding: 16px;
   }
@@ -318,6 +323,27 @@ body,
 
   .hud-speed-val {
     font-size: 1.9rem !important;
+  }
+}
+
+/* Phone Landscape Optimization */
+@media (max-height: 520px) and (max-width: 960px) {
+  .menu-shell {
+    padding: 12px 18px;
+  }
+
+  .menu-rail-btn {
+    padding: 8px 14px;
+    font-size: 0.76rem;
+  }
+
+  .hud-shell.with-touch {
+    padding: 8px 12px 146px;
+  }
+
+  .hud-speed-card {
+    padding: 8px 12px;
+    min-width: 146px;
   }
 }
 

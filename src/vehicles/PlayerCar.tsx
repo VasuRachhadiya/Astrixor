@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { CuboidCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
+import {
+  CuboidCollider,
+  RapierRigidBody,
+  RigidBody,
+  useBeforePhysicsStep,
+  useRapier,
+} from '@react-three/rapier';
 import { CarModel, CarDriveVisuals } from './CarModel';
 import { useGameStore } from '../store/gameStore';
 import { CARS } from '../data/cars';
@@ -37,12 +43,15 @@ const WHEEL_MOUNTS: Array<[number, number, number]> = [
   [-0.86, 0.44, -1.36],
 ];
 
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
+
 export const PlayerCar: React.FC<PlayerCarProps> = ({
   playerPosRef,
   playerYawRef,
   controlsLocked,
 }) => {
   const rbRef = useRef<RapierRigidBody>(null);
+  const carVisualGroupRef = useRef<THREE.Group>(null);
   const headlightTarget = useMemo(() => new THREE.Object3D(), []);
   const spotlightRef = useRef<THREE.SpotLight>(null);
 
@@ -95,6 +104,14 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
     driftComboTimer: 0,
     telemetryTimer: 0,
     smokeTimer: 0,
+    speedKmh: 0,
+    vForward: 0,
+    rpm: 1150,
+    gear: 'N',
+    isDrifting: false,
+    rawThrottle: 0,
+    rawBrake: 0,
+    wantNitro: false,
     camPos: new THREE.Vector3(0, 6, -850),
     camLook: new THREE.Vector3(0, 2, -840),
     orbitYaw: 0.4,
@@ -109,10 +126,10 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
   const smokeMeshRef = useRef<THREE.InstancedMesh>(null);
   const smokeParticles = useMemo(
     () =>
-      Array.from({ length: 32 }, () => ({
+      Array.from({ length: 24 }, () => ({
         active: false,
         life: 0,
-        maxLife: 0.65,
+        maxLife: 0.55,
         pos: new THREE.Vector3(0, -100, 0),
         vel: new THREE.Vector3(),
       })),
@@ -121,7 +138,6 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
   const smokeIdxRef = useRef(0);
   const smokeDummy = useMemo(() => new THREE.Object3D(), []);
 
-  // Initial spawn transform
   const initialSpawn = useMemo(() => {
     if (activeEvent) {
       return getLoopSpawn(activeEvent.startIndex, -3.5);
@@ -142,28 +158,28 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
     rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
     rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
 
-    simState.current.nitro = 100;
-    simState.current.driftBlend = 0;
-    simState.current.driftCurrent = 0;
-    simState.current.driftMultiplier = 1;
-    simState.current.totalDriftScore = 0;
-    simState.current.steerSmoothed = 0;
+    const s = simState.current;
+    s.nitro = 100;
+    s.driftBlend = 0;
+    s.driftCurrent = 0;
+    s.driftMultiplier = 1;
+    s.totalDriftScore = 0;
+    s.steerSmoothed = 0;
+    s.speedKmh = 0;
+    s.vForward = 0;
 
     const back = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
-    simState.current.camPos.set(
-      initialSpawn.pos[0] + back.x * 7.5,
-      initialSpawn.pos[1] + 3.2,
-      initialSpawn.pos[2] + back.z * 7.5
+    s.camPos.set(
+      initialSpawn.pos[0] + back.x * 7.4,
+      initialSpawn.pos[1] + 3.0,
+      initialSpawn.pos[2] + back.z * 7.4
     );
-    simState.current.camLook.set(initialSpawn.pos[0], initialSpawn.pos[1] + 1.1, initialSpawn.pos[2]);
+    s.camLook.set(initialSpawn.pos[0], initialSpawn.pos[1] + 1.1, initialSpawn.pos[2]);
   }, [resetCounter, initialSpawn]);
 
   // Keyboard & Orbit Pointer listeners
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat) {
-        // still allow holding movement keys
-      }
       const code = e.code;
       if (code === 'KeyW' || code === 'ArrowUp') keysRef.current.forward = true;
       if (code === 'KeyS' || code === 'ArrowDown') keysRef.current.backward = true;
@@ -178,7 +194,6 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
         } else if (code === 'Escape') {
           useGameStore.getState().togglePause();
         } else if (code === 'KeyR' && !useGameStore.getState().paused) {
-          // Respawn upright on nearest road
           const rb = rbRef.current;
           if (rb) {
             const p = rb.translation();
@@ -186,7 +201,7 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
             const sample = ROAD_SAMPLES[info.closestLoopIndex];
             const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, sample.yaw, 0));
             rb.setTranslation(
-              { x: sample.position.x, y: sample.position.y + 1.25, z: sample.position.z },
+              { x: sample.position.x, y: sample.position.y + 1.0, z: sample.position.z },
               true
             );
             rb.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
@@ -260,7 +275,7 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
     };
   }, []);
 
-  // Temporary math vectors reused across frames
+  // Pre-allocated math scratchpads (zero GC allocations per frame)
   const tmp = useMemo(
     () => ({
       pos: new THREE.Vector3(),
@@ -272,18 +287,24 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
       right: new THREE.Vector3(),
       down: new THREE.Vector3(),
       mountWorld: new THREE.Vector3(),
-      euler: new THREE.Euler(),
+      tiltAxis: new THREE.Vector3(),
+      visPos: new THREE.Vector3(),
+      visQuat: new THREE.Quaternion(),
+      visFwd: new THREE.Vector3(),
+      visUp: new THREE.Vector3(),
       desiredCamPos: new THREE.Vector3(),
       desiredLook: new THREE.Vector3(),
+      lookOffset: new THREE.Vector3(0, 0.95, 0),
     }),
     []
   );
 
-  useFrame((state, rawDt) => {
+  // FIXED 60HZ PHYSICS STEP — synced 1-to-1 with Rapier solver for Forza-smooth handling!
+  useBeforePhysicsStep(() => {
     const rb = rbRef.current;
-    if (!rb) return;
+    if (!rb || paused) return;
 
-    const dt = Math.min(rawDt, 0.05);
+    const dt = 1 / 60;
     const s = simState.current;
 
     const t = rb.translation();
@@ -295,7 +316,7 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
     rb.resetTorques(true);
     const bodyMass = Math.max(1, rb.mass());
 
-    // Analytical ground floor guard so the car can never tunnel through terrain/roads
+    // Analytical ground floor safety guard
     const nearRoad = getNearestRoadInfo(t.x, t.z);
     const groundY =
       nearRoad.dist <= nearRoad.halfWidth + 0.8
@@ -315,30 +336,10 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
     tmp.vel.set(lv.x, lv.y, lv.z);
     tmp.angVel.set(av.x, av.y, av.z);
 
-    // Local basis in world coordinates (+Z forward, +Y up, +X left)
     tmp.forward.set(0, 0, 1).applyQuaternion(tmp.quat).normalize();
     tmp.up.set(0, 1, 0).applyQuaternion(tmp.quat).normalize();
     tmp.right.set(1, 0, 0).applyQuaternion(tmp.quat).normalize();
     tmp.down.copy(tmp.up).negate();
-
-    // Keep global refs updated for atmosphere & race director
-    playerPosRef.current.copy(tmp.pos);
-    playerYawRef.current = Math.atan2(tmp.forward.x, tmp.forward.z);
-
-    if (paused) {
-      soundEngine.update({
-        active: false,
-        rpm: 1100,
-        throttle: 0,
-        speedKmh: 0,
-        isDrifting: false,
-        nitroActive: false,
-        masterVolume: settings.masterVolume,
-        engineVolume: settings.engineVolume,
-        sfxVolume: settings.sfxVolume,
-      });
-      return;
-    }
 
     const keys = keysRef.current;
     const touch = touchControlsState;
@@ -346,9 +347,9 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
 
     const rawThrottle = canDrive && (keys.forward || touch.forward) ? 1 : 0;
     const rawBrake = canDrive && (keys.backward || touch.backward) ? 1 : 0;
-    const rawSteer = canDrive
-      ? (keys.left || touch.left ? 1 : 0) - (keys.right || touch.right ? 1 : 0)
-      : 0;
+    const btnSteer = (keys.left || touch.left ? 1 : 0) - (keys.right || touch.right ? 1 : 0);
+    const combinedSteer = btnSteer !== 0 ? btnSteer : touch.steerAxis;
+    const rawSteer = canDrive ? Math.max(-1, Math.min(1, combinedSteer)) : 0;
     const handbrake = canDrive && (keys.handbrake || touch.handbrake);
     const wantNitro = canDrive && (keys.nitro || touch.nitro) && rawThrottle > 0 && s.nitro > 1;
 
@@ -384,9 +385,7 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
           Math.min(1.15, 1 - distToGround / carSpec.suspensionRest)
         );
         const velAtWheel = tmp.vel.dot(tmp.up);
-        // Equilibrium at compression=0.5 balances gravity (bodyMass * 20) across 4 wheels
-        const springMag =
-          compression * bodyMass * 10.2 - velAtWheel * bodyMass * 2.4;
+        const springMag = compression * bodyMass * 10.2 - velAtWheel * bodyMass * 2.4;
 
         if (springMag > 0) {
           const cappedImpulse = Math.min(springMag, bodyMass * 8.0) * dt;
@@ -403,7 +402,6 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
       }
     }
 
-    // Fallback ground contact check against analytical heightfield
     if (groundedWheels === 0 && tmp.pos.y - groundY < 0.72) {
       groundedWheels = 4;
     }
@@ -413,13 +411,11 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
     const speedMs = tmp.vel.length();
     const speedKmh = speedMs * 3.6;
 
-    // Speed-sensitive steering smoothing
     const speedSteerScale = Math.max(0.45, 1 - speedKmh / 360);
     const targetSteer =
       rawSteer * carSpec.steerMaxAngle * speedSteerScale * settings.steeringSensitivity;
-    s.steerSmoothed = THREE.MathUtils.lerp(s.steerSmoothed, targetSteer, Math.min(1, dt * 11));
+    s.steerSmoothed = THREE.MathUtils.lerp(s.steerSmoothed, targetSteer, dt * 11);
 
-    // Nitro resource update
     if (wantNitro) {
       s.nitro = Math.max(0, s.nitro - dt * 26);
     } else {
@@ -434,11 +430,10 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
       const tractionFactor = groundedWheels / 4;
       const effectiveMaxKmh = wantNitro ? carSpec.maxSpeedKmh * 1.18 : carSpec.maxSpeedKmh;
       const maxSpeedMs = effectiveMaxKmh / 3.6;
-      const engineAccel = carSpec.engineForce / carSpec.mass; // ~10.5 m/s^2
-      const brakeAccel = carSpec.brakeForce / carSpec.mass; // ~13.5 m/s^2
-      const reverseAccel = carSpec.reverseForce / carSpec.mass; // ~5.4 m/s^2
+      const engineAccel = carSpec.engineForce / carSpec.mass;
+      const brakeAccel = carSpec.brakeForce / carSpec.mass;
+      const reverseAccel = carSpec.reverseForce / carSpec.mass;
 
-      // Acceleration / Braking / Reverse (maintain drift drive when Space + W are held)
       if (rawThrottle > 0 && vForward < maxSpeedMs) {
         const boost = wantNitro ? 1.45 : handbrake ? 1.12 : 1.0;
         const imp = bodyMass * engineAccel * boost * tractionFactor * dt;
@@ -465,7 +460,6 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
             true
           );
         } else if (vForward > -24) {
-          // Engage Reverse
           const revImp = bodyMass * reverseAccel * tractionFactor * dt;
           rb.applyImpulse(
             {
@@ -480,7 +474,6 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
 
       if (handbrake && speedKmh > 12) {
         isBrakingVisual = true;
-        // Light trail brake when throttling so drift keeps momentum; firmer stop if off-throttle
         const hbFactor = rawThrottle > 0 ? 0.08 : 0.36;
         const hbImp = bodyMass * brakeAccel * hbFactor * tractionFactor * dt;
         rb.applyImpulse(
@@ -493,7 +486,6 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
         );
       }
 
-      // Progressive Arcade-Sim Drift Physics & Slip-Angle Control
       const lateralSlipRatio = Math.abs(vLeft) / Math.max(4, speedMs);
       const slipAngle = Math.atan2(vLeft, Math.max(2.5, Math.abs(vForward)));
       const wantDrift =
@@ -503,10 +495,11 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
       s.driftBlend = THREE.MathUtils.lerp(
         s.driftBlend,
         wantDrift ? 1 : 0,
-        Math.min(1, dt * (wantDrift ? 8.5 : 3.2))
+        dt * (wantDrift ? 8.5 : 3.2)
       );
 
-      isDrifting = speedKmh > 26 && ((s.driftBlend > 0.3 && Math.abs(slipAngle) > 0.12) || lateralSlipRatio > 0.22);
+      isDrifting =
+        speedKmh > 26 && ((s.driftBlend > 0.3 && Math.abs(slipAngle) > 0.12) || lateralSlipRatio > 0.22);
 
       const grip = THREE.MathUtils.lerp(carSpec.lateralGrip, carSpec.driftGrip, s.driftBlend);
       const latKillFrac = Math.min(0.88, grip * tractionFactor * dt);
@@ -520,21 +513,18 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
         true
       );
 
-      // Steering Yaw Control with Drift Kick-Out & Spin-Out Protection
       const dirSign = vForward >= -0.8 ? 1 : -1;
       const steerSpeedFactor = Math.min(1, Math.abs(vForward) / 7.0);
       const driftTurnBoost = handbrake ? 1.58 : s.driftBlend > 0.35 ? 1.32 : 1.0;
       let yawRateTarget =
         s.steerSmoothed * 4.35 * steerSpeedFactor * dirSign * driftTurnBoost;
 
-      // Prevent 180-degree spin-outs while holding deep 25-48 deg drifts
       if (isDrifting && Math.abs(slipAngle) > 0.82) {
-        // Nudge yaw smoothly back toward velocity vector when slip exceeds ~47 degrees
         yawRateTarget = THREE.MathUtils.lerp(yawRateTarget, Math.sign(slipAngle) * 1.1, 0.55);
       }
 
       const curYaw = tmp.angVel.dot(tmp.up);
-      const newYaw = THREE.MathUtils.lerp(curYaw, yawRateTarget, Math.min(1, dt * 9.0));
+      const newYaw = THREE.MathUtils.lerp(curYaw, yawRateTarget, dt * 9.0);
       const yawDelta = newYaw - curYaw;
       rb.setAngvel(
         {
@@ -545,7 +535,6 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
         true
       );
 
-      // Gentle aerodynamic downforce
       const downImp = Math.min(bodyMass * 6, speedMs * speedMs * 0.002 * bodyMass) * dt;
       rb.applyImpulse(
         {
@@ -570,22 +559,21 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
     }
 
     // Upright Self-Stabilizer
-    const worldUp = new THREE.Vector3(0, 1, 0);
-    const tiltAxis = new THREE.Vector3().crossVectors(tmp.up, worldUp);
-    const tiltStrength = tiltAxis.length();
+    tmp.tiltAxis.crossVectors(tmp.up, WORLD_UP);
+    const tiltStrength = tmp.tiltAxis.length();
     if (tiltStrength > 0.05) {
       const restore = (tiltStrength > 0.65 ? 12 : 4.5) * bodyMass * dt;
       rb.applyTorqueImpulse(
         {
-          x: tiltAxis.x * restore,
+          x: tmp.tiltAxis.x * restore,
           y: 0,
-          z: tiltAxis.z * restore,
+          z: tmp.tiltAxis.z * restore,
         },
         true
       );
     }
 
-    // Velocity sanity cap to prevent physics-explosion launches on severe impacts
+    // Velocity sanity cap
     const hardMaxMs = (carSpec.maxSpeedKmh * 1.25) / 3.6;
     const horizSpeed = Math.hypot(lv.x, lv.z);
     if (horizSpeed > hardMaxMs || Math.abs(lv.y) > 28) {
@@ -594,14 +582,7 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
       rb.setLinvel({ x: lv.x * hScale, y: clampedY, z: lv.z * hScale }, true);
     }
 
-    // Update wheel visual spin & steering without React re-renders
-    s.wheelSpin += (vForward * dt) / wheelRadius;
-    driveVisualsRef.current.steerAngle = s.steerSmoothed;
-    driveVisualsRef.current.wheelSpin = s.wheelSpin;
-    driveVisualsRef.current.isBraking = isBrakingVisual;
-    driveVisualsRef.current.nitroActive = wantNitro;
-
-    // Drift scoring logic
+    // Drift scoring
     if (isDrifting) {
       s.driftComboTimer = 1.6;
       s.driftCurrent += dt * (speedKmh * 1.9 + Math.abs(vLeft) * 18);
@@ -615,7 +596,7 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
       }
     }
 
-    // Gear & RPM calculation
+    // Gear & RPM
     let gear = 'N';
     let rpm = 1150;
     if (vForward < -1.2) {
@@ -637,101 +618,150 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
       rpm = Math.round(2300 + norm * 6200 + (wantNitro ? 450 : 0));
     }
 
-    // Update procedural Web Audio
+    s.speedKmh = speedKmh;
+    s.vForward = vForward;
+    s.rpm = rpm;
+    s.gear = gear;
+    s.isDrifting = isDrifting;
+    s.rawThrottle = rawThrottle;
+    s.rawBrake = rawBrake;
+    s.wantNitro = wantNitro;
+
+    driveVisualsRef.current.steerAngle = s.steerSmoothed;
+    driveVisualsRef.current.isBraking = isBrakingVisual;
+    driveVisualsRef.current.nitroActive = wantNitro;
+  });
+
+  // VISUAL RENDER LOOP — reads Rapier-interpolated transform for buttery 60/120fps camera & wheels
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.05);
+    const s = simState.current;
+
+    if (paused) {
+      soundEngine.update({
+        active: false,
+        rpm: 1100,
+        throttle: 0,
+        speedKmh: 0,
+        isDrifting: false,
+        nitroActive: false,
+        masterVolume: settings.masterVolume,
+        engineVolume: settings.engineVolume,
+        sfxVolume: settings.sfxVolume,
+      });
+      return;
+    }
+
+    // Read interpolated visual transform from carVisualGroupRef
+    if (carVisualGroupRef.current) {
+      carVisualGroupRef.current.getWorldPosition(tmp.visPos);
+      carVisualGroupRef.current.getWorldQuaternion(tmp.visQuat);
+    } else if (rbRef.current) {
+      const t = rbRef.current.translation();
+      const r = rbRef.current.rotation();
+      tmp.visPos.set(t.x, t.y, t.z);
+      tmp.visQuat.set(r.x, r.y, r.z, r.w);
+    }
+
+    tmp.visFwd.set(0, 0, 1).applyQuaternion(tmp.visQuat).normalize();
+    tmp.visUp.set(0, 1, 0).applyQuaternion(tmp.visQuat).normalize();
+
+    playerPosRef.current.copy(tmp.visPos);
+    playerYawRef.current = Math.atan2(tmp.visFwd.x, tmp.visFwd.z);
+
+    // Smooth wheel spin synced to visual frame
+    s.wheelSpin += (s.vForward * dt) / 0.35;
+    driveVisualsRef.current.wheelSpin = s.wheelSpin;
+
+    // Audio update
     soundEngine.update({
       active: true,
-      rpm,
-      throttle: rawThrottle,
-      speedKmh,
-      isDrifting,
-      nitroActive: wantNitro,
+      rpm: s.rpm,
+      throttle: s.rawThrottle,
+      speedKmh: s.speedKmh,
+      isDrifting: s.isDrifting,
+      nitroActive: s.wantNitro,
       masterVolume: settings.masterVolume,
       engineVolume: settings.engineVolume,
       sfxVolume: settings.sfxVolume,
     });
 
-    // Update headlight target ahead of car
     if (spotlightRef.current) {
-      headlightTarget.position.copy(tmp.pos).addScaledVector(tmp.forward, 28);
+      headlightTarget.position.copy(tmp.visPos).addScaledVector(tmp.visFwd, 28);
       headlightTarget.position.y -= 1.2;
       headlightTarget.updateMatrixWorld();
       spotlightRef.current.target = headlightTarget;
     }
 
-    // Camera Perspectives
+    // Frame-rate-independent Forza-style Camera Tracking
     const perspCam = camera as THREE.PerspectiveCamera;
+    const posAlpha = 1 - Math.exp(-11 * dt);
+    const lookAlpha = 1 - Math.exp(-15 * dt);
+
     if (cameraMode === 'chase') {
       tmp.desiredCamPos
-        .copy(tmp.pos)
-        .addScaledVector(tmp.forward, -7.2)
-        .addScaledVector(tmp.up, 3.05);
-      tmp.desiredLook.copy(tmp.pos).addScaledVector(tmp.forward, 8.5).add(new THREE.Vector3(0, 1.0, 0));
-      s.camPos.lerp(tmp.desiredCamPos, Math.min(1, dt * 8.5));
-      s.camLook.lerp(tmp.desiredLook, Math.min(1, dt * 11));
-      perspCam.fov = THREE.MathUtils.lerp(perspCam.fov, 58 + Math.min(18, speedKmh * 0.055), dt * 5);
+        .copy(tmp.visPos)
+        .addScaledVector(tmp.visFwd, -7.2)
+        .addScaledVector(tmp.visUp, 2.95);
+      tmp.desiredLook.copy(tmp.visPos).addScaledVector(tmp.visFwd, 9.0).add(tmp.lookOffset);
+      s.camPos.lerp(tmp.desiredCamPos, posAlpha);
+      s.camLook.lerp(tmp.desiredLook, lookAlpha);
+      perspCam.fov = THREE.MathUtils.lerp(perspCam.fov, 58 + Math.min(18, s.speedKmh * 0.055), 1 - Math.exp(-6 * dt));
     } else if (cameraMode === 'close') {
       tmp.desiredCamPos
-        .copy(tmp.pos)
-        .addScaledVector(tmp.forward, -5.0)
-        .addScaledVector(tmp.up, 2.05);
-      tmp.desiredLook.copy(tmp.pos).addScaledVector(tmp.forward, 10.0).add(new THREE.Vector3(0, 0.9, 0));
-      s.camPos.lerp(tmp.desiredCamPos, Math.min(1, dt * 10));
-      s.camLook.lerp(tmp.desiredLook, Math.min(1, dt * 12));
-      perspCam.fov = THREE.MathUtils.lerp(perspCam.fov, 62 + Math.min(16, speedKmh * 0.05), dt * 5);
+        .copy(tmp.visPos)
+        .addScaledVector(tmp.visFwd, -5.0)
+        .addScaledVector(tmp.visUp, 2.05);
+      tmp.desiredLook.copy(tmp.visPos).addScaledVector(tmp.visFwd, 10.5).add(tmp.lookOffset);
+      s.camPos.lerp(tmp.desiredCamPos, posAlpha);
+      s.camLook.lerp(tmp.desiredLook, lookAlpha);
+      perspCam.fov = THREE.MathUtils.lerp(perspCam.fov, 62 + Math.min(16, s.speedKmh * 0.05), 1 - Math.exp(-6 * dt));
     } else if (cameraMode === 'hood') {
       tmp.desiredCamPos
-        .copy(tmp.pos)
-        .addScaledVector(tmp.forward, 0.72)
-        .addScaledVector(tmp.up, 1.24);
-      tmp.desiredLook.copy(tmp.pos).addScaledVector(tmp.forward, 22).addScaledVector(tmp.up, 0.85);
+        .copy(tmp.visPos)
+        .addScaledVector(tmp.visFwd, 0.72)
+        .addScaledVector(tmp.visUp, 1.24);
+      tmp.desiredLook.copy(tmp.visPos).addScaledVector(tmp.visFwd, 22).addScaledVector(tmp.visUp, 0.85);
       s.camPos.copy(tmp.desiredCamPos);
       s.camLook.copy(tmp.desiredLook);
-      perspCam.fov = THREE.MathUtils.lerp(perspCam.fov, 68, dt * 6);
+      perspCam.fov = THREE.MathUtils.lerp(perspCam.fov, 68, 1 - Math.exp(-6 * dt));
     } else if (cameraMode === 'bumper') {
       tmp.desiredCamPos
-        .copy(tmp.pos)
-        .addScaledVector(tmp.forward, 2.28)
-        .addScaledVector(tmp.up, 0.68);
-      tmp.desiredLook.copy(tmp.pos).addScaledVector(tmp.forward, 26).addScaledVector(tmp.up, 0.55);
+        .copy(tmp.visPos)
+        .addScaledVector(tmp.visFwd, 2.28)
+        .addScaledVector(tmp.visUp, 0.68);
+      tmp.desiredLook.copy(tmp.visPos).addScaledVector(tmp.visFwd, 26).addScaledVector(tmp.visUp, 0.55);
       s.camPos.copy(tmp.desiredCamPos);
       s.camLook.copy(tmp.desiredLook);
-      perspCam.fov = THREE.MathUtils.lerp(perspCam.fov, 72, dt * 6);
+      perspCam.fov = THREE.MathUtils.lerp(perspCam.fov, 72, 1 - Math.exp(-6 * dt));
     } else {
-      // Orbit camera
       const dist = 8.4;
       const ox = Math.sin(s.orbitYaw) * Math.cos(s.orbitPitch) * dist;
       const oy = Math.sin(s.orbitPitch) * dist + 1.2;
       const oz = Math.cos(s.orbitYaw) * Math.cos(s.orbitPitch) * dist;
-      tmp.desiredCamPos.set(tmp.pos.x + ox, tmp.pos.y + oy, tmp.pos.z + oz);
-      tmp.desiredLook.copy(tmp.pos).add(new THREE.Vector3(0, 0.9, 0));
-      s.camPos.lerp(tmp.desiredCamPos, Math.min(1, dt * 10));
-      s.camLook.lerp(tmp.desiredLook, Math.min(1, dt * 12));
-      perspCam.fov = THREE.MathUtils.lerp(perspCam.fov, 58, dt * 5);
+      tmp.desiredCamPos.set(tmp.visPos.x + ox, tmp.visPos.y + oy, tmp.visPos.z + oz);
+      tmp.desiredLook.copy(tmp.visPos).add(tmp.lookOffset);
+      s.camPos.lerp(tmp.desiredCamPos, posAlpha);
+      s.camLook.lerp(tmp.desiredLook, lookAlpha);
+      perspCam.fov = THREE.MathUtils.lerp(perspCam.fov, 58, 1 - Math.exp(-6 * dt));
     }
 
     perspCam.updateProjectionMatrix();
     camera.position.copy(s.camPos);
     camera.lookAt(s.camLook);
 
-    // Update tire smoke particle pool when drifting
+    // Tire smoke particles
     s.smokeTimer += dt;
-    if (isDrifting && s.smokeTimer >= 0.04) {
+    if (s.isDrifting && s.smokeTimer >= 0.045) {
       s.smokeTimer = 0;
       for (const sideX of [0.85, -0.85]) {
         const p = smokeParticles[smokeIdxRef.current];
         smokeIdxRef.current = (smokeIdxRef.current + 1) % smokeParticles.length;
         p.active = true;
         p.life = 0;
-        p.maxLife = 0.65;
-        p.pos
-          .set(sideX, 0.16, -1.4)
-          .applyQuaternion(tmp.quat)
-          .add(tmp.pos);
-        p.vel.set(
-          (Math.random() - 0.5) * 1.4,
-          1.2 + Math.random() * 0.9,
-          (Math.random() - 0.5) * 1.4
-        );
+        p.maxLife = 0.55;
+        p.pos.set(sideX, 0.16, -1.4).applyQuaternion(tmp.visQuat).add(tmp.visPos);
+        p.vel.set((Math.random() - 0.5) * 1.3, 1.1 + Math.random() * 0.8, (Math.random() - 0.5) * 1.3);
       }
     }
 
@@ -746,7 +776,7 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
           } else {
             p.pos.addScaledVector(p.vel, dt);
             const tNorm = p.life / p.maxLife;
-            const sc = (0.35 + tNorm * 1.35) * (1 - tNorm * 0.55);
+            const sc = (0.32 + tNorm * 1.25) * (1 - tNorm * 0.55);
             smokeDummy.position.copy(p.pos);
             smokeDummy.scale.set(sc, sc, sc);
           }
@@ -760,42 +790,39 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
       smokeMeshRef.current.instanceMatrix.needsUpdate = true;
     }
 
-    // Push HUD telemetry at ~20Hz to keep React UI crisp without overhead
+    // Push telemetry cleanly at ~12.5 Hz so UI never causes React frame lag
     s.telemetryTimer += dt;
-    if (s.telemetryTimer >= 0.05) {
+    if (s.telemetryTimer >= 0.08) {
       s.telemetryTimer = 0;
       useGameStore.getState().setTelemetry({
-        speedKmh: Math.round(speedKmh),
-        rpm,
-        gear,
+        speedKmh: Math.round(s.speedKmh),
+        rpm: s.rpm,
+        gear: s.gear,
         nitro: Math.round(s.nitro),
-        isDrifting,
+        isDrifting: s.isDrifting,
         driftScoreCurrent: Math.round(s.driftCurrent),
         driftMultiplier: s.driftMultiplier,
         totalDriftScore: s.totalDriftScore,
-        currentBiome: getBiomeAt(tmp.pos.x, tmp.pos.z),
+        currentBiome: getBiomeAt(tmp.visPos.x, tmp.visPos.z),
         steerAngle: s.steerSmoothed,
-        throttle: rawThrottle,
-        brake: rawBrake,
-        position: [tmp.pos.x, tmp.pos.y, tmp.pos.z],
+        throttle: s.rawThrottle,
+        brake: s.rawBrake,
+        position: [tmp.visPos.x, tmp.visPos.y, tmp.visPos.z],
         heading: playerYawRef.current,
       });
     }
-
-    void state;
   });
 
   const isHeadlights = settings.weather === 'night' || settings.weather === 'rain';
 
   return (
     <>
-      {/* World-space Tire Drift Smoke */}
-      <instancedMesh ref={smokeMeshRef} args={[undefined, undefined, 32]} frustumCulled={false}>
+      <instancedMesh ref={smokeMeshRef} args={[undefined, undefined, 24]} frustumCulled={false}>
         <dodecahedronGeometry args={[0.45, 0]} />
         <meshStandardMaterial
           color="#CBD5E1"
           transparent
-          opacity={0.42}
+          opacity={0.4}
           roughness={1}
           depthWrite={false}
         />
@@ -827,7 +854,6 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
           }
         }}
       >
-        {/* Main Vehicle Chassis Collider */}
         <CuboidCollider
           args={[0.92, 0.36, 2.12]}
           position={[0, 0.56, 0]}
@@ -835,7 +861,6 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
           friction={0.08}
           restitution={0.14}
         />
-        {/* Upper Cabin Collider */}
         <CuboidCollider
           args={[0.7, 0.22, 0.95]}
           position={[0, 0.92, -0.15]}
@@ -844,28 +869,29 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
           restitution={0.1}
         />
 
-        {/* Headlight Beam */}
-        <primitive object={headlightTarget} />
-        {isHeadlights && (
-          <spotLight
-            ref={spotlightRef}
-            position={[0, 0.85, 2.25]}
-            angle={0.55}
-            penumbra={0.5}
-            intensity={18}
-            distance={95}
-            color="#DCEEFF"
-          />
-        )}
+        <group ref={carVisualGroupRef}>
+          <primitive object={headlightTarget} />
+          {isHeadlights && (
+            <spotLight
+              ref={spotlightRef}
+              position={[0, 0.85, 2.25]}
+              angle={0.55}
+              penumbra={0.5}
+              intensity={18}
+              distance={95}
+              color="#DCEEFF"
+            />
+          )}
 
-        <CarModel
-          spec={carSpec}
-          bodyColor={custom.bodyColor}
-          accentColor={custom.accentColor}
-          rimColor={custom.rimColor}
-          headlightsOn={isHeadlights}
-          driveVisualsRef={driveVisualsRef}
-        />
+          <CarModel
+            spec={carSpec}
+            bodyColor={custom.bodyColor}
+            accentColor={custom.accentColor}
+            rimColor={custom.rimColor}
+            headlightsOn={isHeadlights}
+            driveVisualsRef={driveVisualsRef}
+          />
+        </group>
       </RigidBody>
     </>
   );

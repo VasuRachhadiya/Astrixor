@@ -161,7 +161,7 @@ export const CITY_BUILDINGS_DATA: CityBuildingData[] = (() => {
 
 export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
   const waterRef = useRef<THREE.Mesh>(null);
-  const segs = quality === 'low' ? 96 : 128;
+  const segs = quality === 'low' ? 88 : 112;
 
   // InstancedMesh refs for blazingly fast single-draw-call rendering
   const bldMeshRef = useRef<THREE.InstancedMesh>(null);
@@ -298,7 +298,7 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
       return (seed - 1) / 2147483646;
     };
 
-    for (let i = 0; i < 260; i++) {
+    for (let i = 0; i < 180; i++) {
       const x = 340 + rand() * 640;
       const z = -660 + rand() * 720;
       const near = getNearestRoadInfo(x, z);
@@ -308,8 +308,8 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
       pines.push({ x, y, z, scale: 1.0 + rand() * 1.1 });
     }
 
-    for (let i = 0; i < 110; i++) {
-      const isBayfront = i < 40;
+    for (let i = 0; i < 90; i++) {
+      const isBayfront = i < 35;
       const x = isBayfront ? -480 + rand() * 960 : 520 + rand() * 440;
       const z = isBayfront ? -255 + rand() * 60 : 80 + rand() * 820;
       const near = getNearestRoadInfo(x, z);
@@ -319,8 +319,8 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
       palms.push({ x, y, z, scale: 0.9 + rand() * 0.65 });
     }
 
-    for (let i = 0; i < 180; i++) {
-      const isDesert = i < 95;
+    for (let i = 0; i < 140; i++) {
+      const isDesert = i < 75;
       const x = isDesert ? -880 + rand() * 1260 : -1120 + rand() * 640;
       const z = isDesert ? 340 + rand() * 740 : -720 + rand() * 1160;
       const sx = isDesert ? 8 + rand() * 20 : 7 + rand() * 18;
@@ -578,27 +578,33 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
             position={[b.x, b.y + b.h * 0.5, b.z]}
           />
         ))}
-        {worldObjects.pines.map((t, i) => (
-          <CylinderCollider
-            key={`tc-${i}`}
-            args={[2.2 * t.scale, 0.55 * t.scale]}
-            position={[t.x, t.y + 2.2 * t.scale, t.z]}
-          />
-        ))}
-        {worldObjects.palms.map((p, i) => (
-          <CylinderCollider
-            key={`pc-${i}`}
-            args={[2.8 * p.scale, 0.45 * p.scale]}
-            position={[p.x, p.y + 2.8 * p.scale, p.z]}
-          />
-        ))}
-        {worldObjects.rocks.map((r, i) => (
-          <CuboidCollider
-            key={`rc-${i}`}
-            args={[r.sx * 0.65, r.sy * 0.65, r.sz * 0.65]}
-            position={[r.x, r.y + r.sy * 0.25, r.z]}
-          />
-        ))}
+        {worldObjects.pines
+          .filter((t) => getNearestRoadInfo(t.x, t.z).dist < 95)
+          .map((t, i) => (
+            <CylinderCollider
+              key={`tc-${i}`}
+              args={[2.2 * t.scale, 0.55 * t.scale]}
+              position={[t.x, t.y + 2.2 * t.scale, t.z]}
+            />
+          ))}
+        {worldObjects.palms
+          .filter((p) => getNearestRoadInfo(p.x, p.z).dist < 95)
+          .map((p, i) => (
+            <CylinderCollider
+              key={`pc-${i}`}
+              args={[2.8 * p.scale, 0.45 * p.scale]}
+              position={[p.x, p.y + 2.8 * p.scale, p.z]}
+            />
+          ))}
+        {worldObjects.rocks
+          .filter((r) => getNearestRoadInfo(r.x, r.z).dist < 110)
+          .map((r, i) => (
+            <CuboidCollider
+              key={`rc-${i}`}
+              args={[r.sx * 0.65, r.sy * 0.65, r.sz * 0.65]}
+              position={[r.x, r.y + r.sy * 0.25, r.z]}
+            />
+          ))}
         {worldObjects.guardrails.map((g, i) => (
           <CuboidCollider
             key={`grc-${i}`}

@@ -131,6 +131,22 @@ export const SettingsScreen: React.FC = () => {
               ))}
             </div>
           </div>
+
+          <div>
+            <div style={{ fontSize: '0.82rem', color: '#93A4BE', marginBottom: 8 }}>MOBILE STEERING MODE</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+              {(['buttons', 'wheel', 'tilt'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  onClick={() => updateSettings({ mobileSteerMode: mode })}
+                  className={settings.mobileSteerMode === mode ? 'btn-primary' : 'btn-secondary'}
+                  style={{ padding: '8px', borderRadius: 6, textTransform: 'uppercase', fontWeight: 700 }}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* Telemetry, Camera & Audio */}

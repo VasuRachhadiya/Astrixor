@@ -20,7 +20,19 @@ interface CarModelProps {
   isBraking?: boolean;
   headlightsOn?: boolean;
   nitroActive?: boolean;
+  simplified?: boolean;
   driveVisualsRef?: React.MutableRefObject<CarDriveVisuals>;
+}
+
+const GEOMETRY_CACHE = new Map<CarSpec['bodyStyle'], ReturnType<typeof createCarGeometries>>();
+
+function getCachedCarGeometries(bodyStyle: CarSpec['bodyStyle']) {
+  let cached = GEOMETRY_CACHE.get(bodyStyle);
+  if (!cached) {
+    cached = createCarGeometries(bodyStyle);
+    GEOMETRY_CACHE.set(bodyStyle, cached);
+  }
+  return cached;
 }
 
 /**
@@ -234,13 +246,14 @@ export const CarModel: React.FC<CarModelProps> = ({
   isBraking = false,
   headlightsOn = false,
   nitroActive = false,
+  simplified = false,
   driveVisualsRef,
 }) => {
   const isRally = spec.bodyStyle === 'rally';
   const isDrift = spec.bodyStyle === 'drift';
   const rideLift = isRally ? 0.08 : 0;
 
-  const geos = useMemo(() => createCarGeometries(spec.bodyStyle), [spec.bodyStyle]);
+  const geos = useMemo(() => getCachedCarGeometries(spec.bodyStyle), [spec.bodyStyle]);
 
   const flKnuckle = useRef<THREE.Group>(null);
   const frKnuckle = useRef<THREE.Group>(null);
@@ -270,6 +283,42 @@ export const CarModel: React.FC<CarModelProps> = ({
 
   const fenderX = isDrift ? 0.87 : 0.82;
   const wheelX = isDrift ? 0.94 : 0.89;
+
+  // Lightweight LOD for AI traffic & opponent cars (5 draw calls instead of 28)
+  if (simplified) {
+    return (
+      <group position={[0, rideLift, 0]}>
+        <mesh geometry={geos.mainBodyGeo}>
+          <meshStandardMaterial color={bodyColor} metalness={0.55} roughness={0.32} />
+        </mesh>
+        <mesh geometry={geos.cabinGeo}>
+          <meshStandardMaterial color="#0A101C" metalness={0.7} roughness={0.18} />
+        </mesh>
+        <mesh position={[0, 0.6, -2.23]}>
+          <boxGeometry args={[1.65, 0.07, 0.06]} />
+          <meshStandardMaterial color="#FF1E38" emissive="#FF1E38" emissiveIntensity={1.6} />
+        </mesh>
+        <mesh position={[0, 0.46, 2.26]}>
+          <boxGeometry args={[1.55, 0.06, 0.06]} />
+          <meshStandardMaterial
+            color="#F2F6FF"
+            emissive="#D8EEFF"
+            emissiveIntensity={headlightsOn ? 2.4 : 0.8}
+          />
+        </mesh>
+        {[
+          [wheelX, 0.35, 1.4],
+          [-wheelX, 0.35, 1.4],
+          [wheelX, 0.35, -1.36],
+          [-wheelX, 0.35, -1.36],
+        ].map((wp, idx) => (
+          <mesh key={idx} geometry={geos.tireGeo} position={wp as [number, number, number]}>
+            <meshStandardMaterial color="#141820" roughness={0.85} />
+          </mesh>
+        ))}
+      </group>
+    );
+  }
 
   return (
     <group position={[0, rideLift, 0]}>

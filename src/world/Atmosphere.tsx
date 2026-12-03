@@ -139,15 +139,15 @@ export const Atmosphere: React.FC<AtmosphereProps> = ({
         position={config.sunPos}
         intensity={config.sunIntensity}
         color={config.sunColor}
-        castShadow={quality !== 'low'}
-        shadow-mapSize-width={quality === 'high' ? 2048 : 1024}
-        shadow-mapSize-height={quality === 'high' ? 2048 : 1024}
+        castShadow={quality === 'high'}
+        shadow-mapSize-width={1024}
+        shadow-mapSize-height={1024}
         shadow-camera-near={10}
         shadow-camera-far={650}
-        shadow-camera-left={-260}
-        shadow-camera-right={260}
-        shadow-camera-top={260}
-        shadow-camera-bottom={-260}
+        shadow-camera-left={-220}
+        shadow-camera-right={220}
+        shadow-camera-top={220}
+        shadow-camera-bottom={-220}
       />
 
       {weather === 'rain' && (

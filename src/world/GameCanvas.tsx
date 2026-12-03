@@ -7,6 +7,7 @@ import { OpenWorld } from './OpenWorld';
 import { Atmosphere } from './Atmosphere';
 import { PlayerCar } from '../vehicles/PlayerCar';
 import { RaceAndTrafficManager } from './RaceAndTrafficManager';
+import { isTouchDevice } from '../vehicles/touchInput';
 
 export const GameCanvas: React.FC = () => {
   const settings = useGameStore((s) => s.settings);
@@ -15,22 +16,28 @@ export const GameCanvas: React.FC = () => {
   const playerYawRef = useRef(Math.PI / 2);
   const [controlsLocked, setControlsLocked] = useState(false);
 
+  const isMobile = typeof window !== 'undefined' && (isTouchDevice() || window.innerWidth <= 900);
+  const effectiveQuality = isMobile && settings.graphicsQuality === 'high' ? 'medium' : settings.graphicsQuality;
+
   return (
     <div style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none' }}>
       <Canvas
-        shadows={settings.graphicsQuality !== 'low'}
-        dpr={settings.graphicsQuality === 'high' ? [1, 1.5] : [1, 1.15]}
-        camera={{ fov: 60, near: 0.25, far: 1800, position: [0, 6, -850] }}
-        gl={{ antialias: settings.graphicsQuality !== 'low', powerPreference: 'high-performance' }}
+        shadows={effectiveQuality === 'high'}
+        dpr={isMobile ? [1, 1.25] : effectiveQuality === 'high' ? [1, 1.5] : [1, 1.15]}
+        camera={{ fov: 60, near: 0.25, far: 1600, position: [0, 6, -850] }}
+        gl={{
+          antialias: !isMobile && effectiveQuality !== 'low',
+          powerPreference: 'high-performance',
+        }}
       >
         <Atmosphere
           weather={settings.weather}
-          quality={settings.graphicsQuality}
+          quality={effectiveQuality}
           playerPosRef={playerPosRef}
         />
         <Suspense fallback={null}>
-          <Physics gravity={[0, -20, 0]} timeStep={1 / 60} paused={paused}>
-            <OpenWorld weather={settings.weather} quality={settings.graphicsQuality} />
+          <Physics gravity={[0, -20, 0]} timeStep={1 / 60} interpolate paused={paused}>
+            <OpenWorld weather={settings.weather} quality={effectiveQuality} />
             <PlayerCar
               playerPosRef={playerPosRef}
               playerYawRef={playerYawRef}

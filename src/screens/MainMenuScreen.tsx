@@ -66,7 +66,25 @@ export const MainMenuScreen: React.FC = () => {
       >
         {/* Top Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-          <AstrixorLogo size="lg" showTagline />
+          <div>
+            <AstrixorLogo size="lg" showTagline />
+            <div
+              className="mobile-title-pill font-display"
+              style={{
+                display: 'none',
+                marginTop: 10,
+                padding: '6px 12px',
+                borderRadius: 8,
+                background: 'rgba(22, 139, 255, 0.16)',
+                border: '1px solid rgba(22, 139, 255, 0.4)',
+                fontSize: '0.68rem',
+                letterSpacing: '0.14em',
+                color: '#60A5FA',
+              }}
+            >
+              MOBILE EDITION · {selectedCar.name}
+            </div>
+          </div>
 
           <div
             className="glass-subtle menu-top-meta"
