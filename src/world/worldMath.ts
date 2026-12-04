@@ -29,9 +29,9 @@ export interface CityAvenue {
 
 // Massive ~6.5 km 360-degree highway loop spanning all 5 biomes
 const CONTROL_POINTS: THREE.Vector3[] = [
-  // Metropolis Waterfront & Downtown North (z = -840)
-  new THREE.Vector3(0, 1.5, -840),
-  new THREE.Vector3(260, 1.5, -840),
+  // Metropolis Waterfront & Downtown North (coplanar y = 1.6 for flawless intersections)
+  new THREE.Vector3(0, 1.6, -840),
+  new THREE.Vector3(260, 1.6, -840),
   new THREE.Vector3(510, 2.2, -760),
   // Silverpine Ridge Forest (NE)
   new THREE.Vector3(700, 8.5, -540),
@@ -54,15 +54,16 @@ const CONTROL_POINTS: THREE.Vector3[] = [
   new THREE.Vector3(-710, 38.0, -340),
   new THREE.Vector3(-895, 24.0, -560),
   new THREE.Vector3(-615, 9.0, -760),
-  new THREE.Vector3(-300, 2.0, -840),
+  new THREE.Vector3(-300, 1.6, -840),
 ];
 
 export const MAIN_ROAD_CURVE = new THREE.CatmullRomCurve3(CONTROL_POINTS, true, 'catmullrom', 0.45);
 
 export function getExpresswayY(z: number): number {
-  const t = Math.max(0, Math.min(1, (z - -840) / (920 - -840)));
+  if (z <= -280) return 1.6;
+  const t = Math.max(0, Math.min(1, (z - -280) / (920 - -280)));
   const smooth = t * t * (3 - 2 * t);
-  return 1.5 + smooth * 4.5;
+  return 1.6 + smooth * 4.4;
 }
 
 // Interconnected GTA-style Big Metropolis Street Grid + Central North-South Expressway
@@ -85,7 +86,7 @@ export const CITY_AVENUES: CityAvenue[] = [
     start: -840,
     end: -280,
     width: CITY_STREET_WIDTH,
-    getY: (z) => (z < -680 ? 1.9 : 1.7),
+    getY: () => 1.6,
   },
   // East Metro Avenue
   {
@@ -95,7 +96,7 @@ export const CITY_AVENUES: CityAvenue[] = [
     start: -840,
     end: -280,
     width: CITY_STREET_WIDTH,
-    getY: () => 1.7,
+    getY: () => 1.6,
   },
   // Midtown Cross Boulevard (cuts straight across Downtown E-W)
   {
@@ -105,7 +106,7 @@ export const CITY_AVENUES: CityAvenue[] = [
     start: -560,
     end: 580,
     width: CITY_STREET_WIDTH,
-    getY: () => 1.8,
+    getY: () => 1.6,
   },
   // Bayfront Crosstown Boulevard (Southern Downtown border connecting W/E avenues)
   {
@@ -115,7 +116,7 @@ export const CITY_AVENUES: CityAvenue[] = [
     start: -480,
     end: 520,
     width: CITY_STREET_WIDTH,
-    getY: () => 2.1,
+    getY: () => 1.6,
   },
 ];
 
