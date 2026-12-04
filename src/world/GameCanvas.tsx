@@ -7,12 +7,13 @@ import { OpenWorld } from './OpenWorld';
 import { Atmosphere } from './Atmosphere';
 import { PlayerCar } from '../vehicles/PlayerCar';
 import { RaceAndTrafficManager } from './RaceAndTrafficManager';
+import { RemotePlayers } from '../multiplayer/RemotePlayers';
 import { isTouchDevice } from '../vehicles/touchInput';
 
 export const GameCanvas: React.FC = () => {
   const settings = useGameStore((s) => s.settings);
   const paused = useGameStore((s) => s.paused);
-  const playerPosRef = useRef(new THREE.Vector3(0, 3, -840));
+  const playerPosRef = useRef(new THREE.Vector3(0, 3, -980));
   const playerYawRef = useRef(Math.PI / 2);
   const [controlsLocked, setControlsLocked] = useState(false);
 
@@ -24,7 +25,7 @@ export const GameCanvas: React.FC = () => {
       <Canvas
         shadows={effectiveQuality === 'high'}
         dpr={isMobile ? [1, 1.25] : effectiveQuality === 'high' ? [1, 1.5] : [1, 1.15]}
-        camera={{ fov: 60, near: 0.25, far: 1600, position: [0, 6, -850] }}
+        camera={{ fov: 60, near: 0.25, far: 1800, position: [0, 6, -990] }}
         gl={{
           antialias: !isMobile && effectiveQuality !== 'low',
           powerPreference: 'high-performance',
@@ -47,6 +48,7 @@ export const GameCanvas: React.FC = () => {
               playerPosRef={playerPosRef}
               onControlsLockedChange={setControlsLocked}
             />
+            <RemotePlayers playerPosRef={playerPosRef} playerYawRef={playerYawRef} />
           </Physics>
         </Suspense>
       </Canvas>

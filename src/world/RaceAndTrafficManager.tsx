@@ -7,6 +7,7 @@ import { useGameStore } from '../store/gameStore';
 import { CarModel, CarDriveVisuals } from '../vehicles/CarModel';
 import { CARS } from '../data/cars';
 import { soundEngine } from '../audio/soundEngine';
+import { multiplayerClient } from '../multiplayer/multiplayerClient';
 
 interface RaceAndTrafficManagerProps {
   playerPosRef: React.MutableRefObject<THREE.Vector3>;
@@ -102,7 +103,7 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
 
   const raceState = useRef({
     status: 'idle' as 'idle' | 'countdown' | 'racing' | 'finished',
-    countdownTimer: 3.2,
+    countdownEndMs: 0,
     lastBeep: 4,
     elapsedTime: 0,
     lap: 1,
@@ -115,7 +116,7 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
     const r = raceState.current;
     if (activeEvent) {
       r.status = 'countdown';
-      r.countdownTimer = 3.2;
+      r.countdownEndMs = performance.now() + 3400;
       r.lastBeep = 4;
       r.elapsedTime = 0;
       r.lap = 1;
@@ -202,8 +203,8 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
     // 2. Race Director & Countdown
     if (activeEvent) {
       if (rs.status === 'countdown') {
-        rs.countdownTimer -= dt;
-        const ceilVal = Math.max(0, Math.ceil(rs.countdownTimer));
+        const remainingSec = (rs.countdownEndMs - performance.now()) / 1000;
+        const ceilVal = Math.max(0, Math.ceil(remainingSec));
         if (ceilVal < rs.lastBeep && ceilVal >= 1) {
           rs.lastBeep = ceilVal;
           soundEngine.playBeep(false, settings.sfxVolume);
@@ -228,7 +229,7 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
           store.setTelemetry({ aiPositions: aiList });
         }
 
-        if (rs.countdownTimer <= 0) {
+        if (remainingSec <= 0) {
           rs.status = 'racing';
           onControlsLockedChange(false);
           soundEngine.playBeep(true, settings.sfxVolume);
@@ -305,12 +306,16 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
           }
         }
 
-        // Rank estimation during race
+        // Rank estimation during race (AI + live online peers)
         const playerFrac =
           (rs.lap - 1) + rs.checkpointIdx / Math.max(1, activeEvent.checkpointIndices.length);
         let rank = 1;
         racerAgents.forEach((a) => {
           if (a.progress > playerFrac) rank++;
+        });
+        const livePeers = store.multiplayer.enabled ? multiplayerClient.getInWorldPoses() : [];
+        livePeers.forEach((p) => {
+          if (p.mode === 'race' && p.progress > playerFrac) rank++;
         });
 
         rs.aiPushTimer += dt;
@@ -321,6 +326,7 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
             currentLap: rs.lap,
             currentCheckpoint: rs.checkpointIdx,
             playerRank: rank,
+            totalRacers: activeEvent.opponents + 1 + livePeers.filter((p) => p.mode === 'race').length,
             aiPositions: aiList,
           });
         }

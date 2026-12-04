@@ -16,6 +16,7 @@ export const GameHUD: React.FC = () => {
   const telemetry = useGameStore((s) => s.telemetry);
   const settings = useGameStore((s) => s.settings);
   const activeEvent = useGameStore((s) => s.activeEvent);
+  const mp = useGameStore((s) => s.multiplayer);
   const cameraMode = useGameStore((s) => s.cameraMode);
   const cycleCamera = useGameStore((s) => s.cycleCamera);
   const togglePause = useGameStore((s) => s.togglePause);
@@ -75,6 +76,15 @@ export const GameHUD: React.FC = () => {
             <div style={{ fontSize: '0.72rem', color: '#168BFF', letterSpacing: '0.14em' }}>
               {activeEvent ? activeEvent.name.toUpperCase() : `FREE ROAM · ${telemetry.currentBiome.toUpperCase()}`}
             </div>
+            {mp.enabled && (
+              <div
+                data-testid="hud-mp-badge"
+                className="font-display"
+                style={{ fontSize: '0.64rem', color: '#22C55E', letterSpacing: '0.12em', marginTop: 2 }}
+              >
+                ONLINE · {mp.roomCode} · {Object.keys(mp.remotePlayers).length + 1} DRIVERS
+              </div>
+            )}
           </div>
         </div>
 

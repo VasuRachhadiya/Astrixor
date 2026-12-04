@@ -6,6 +6,7 @@ import {
 } from '../world/worldMath';
 import { CITY_BUILDINGS_DATA } from '../world/OpenWorld';
 import { useGameStore } from '../store/gameStore';
+import { multiplayerClient } from '../multiplayer/multiplayerClient';
 
 export const MiniMap: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -64,10 +65,10 @@ export const MiniMap: React.FC = () => {
       };
 
       // Ocean tint on East coast
-      const [o1x, o1y] = project(960, -1400);
-      const [o2x, o2y] = project(960, 1400);
-      const [o3x, o3y] = project(2000, 1400);
-      const [o4x, o4y] = project(2000, -1400);
+      const [o1x, o1y] = project(1240, -1800);
+      const [o2x, o2y] = project(1240, 1800);
+      const [o3x, o3y] = project(2400, 1800);
+      const [o4x, o4y] = project(2400, -1800);
       ctx.beginPath();
       ctx.moveTo(o1x, o1y);
       ctx.lineTo(o2x, o2y);
@@ -147,6 +148,20 @@ export const MiniMap: React.FC = () => {
         ctx.arc(ax, ay, ai.isRacer ? 3.8 : 2.5, 0, Math.PI * 2);
         ctx.fillStyle = ai.isRacer ? '#F59E0B' : '#94A3B8';
         ctx.fill();
+      }
+
+      // Live Multiplayer Peer Dots
+      const remotePeers = multiplayerClient.getInWorldPoses();
+      for (let i = 0; i < remotePeers.length; i++) {
+        const rp = remotePeers[i];
+        const [rx, ry] = project(rp.x, rp.z);
+        ctx.beginPath();
+        ctx.arc(rx, ry, 5.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#22C55E';
+        ctx.fill();
+        ctx.strokeStyle = '#F2F6FF';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
       }
 
       // Active Checkpoint

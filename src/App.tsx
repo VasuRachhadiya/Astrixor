@@ -5,6 +5,7 @@ import { MainMenuScreen } from './screens/MainMenuScreen';
 import { GarageScreen } from './screens/GarageScreen';
 import { ExploreWorldScreen } from './screens/ExploreWorldScreen';
 import { EventsScreen } from './screens/EventsScreen';
+import { MultiplayerScreen } from './screens/MultiplayerScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { GameCanvas } from './world/GameCanvas';
 import { GameHUD } from './components/GameHUD';
@@ -71,6 +72,7 @@ export function App() {
       {screen === 'garage' && <GarageScreen />}
       {screen === 'world' && <ExploreWorldScreen />}
       {screen === 'events' && <EventsScreen />}
+      {screen === 'multiplayer' && <MultiplayerScreen />}
       {screen === 'settings' && <SettingsScreen />}
       {screen === 'playing' && (
         <>

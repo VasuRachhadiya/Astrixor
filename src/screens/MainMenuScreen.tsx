@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ChevronRight, Play, Wrench, Globe, Trophy, Settings } from 'lucide-react';
+import { ChevronRight, Play, Wrench, Globe, Trophy, Settings, Users } from 'lucide-react';
 import { AstrixorLogo } from '../components/AstrixorLogo';
 import { ShowroomStage } from '../components/ShowroomStage';
 import { useGameStore } from '../store/gameStore';
@@ -164,6 +164,20 @@ export const MainMenuScreen: React.FC = () => {
               RACING EVENTS
             </span>
             <ChevronRight size={18} color="#93A4BE" />
+          </button>
+
+          <button
+            data-testid="menu-multiplayer"
+            className="menu-rail-btn"
+            onClick={() => setScreen('multiplayer')}
+          >
+            <span style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <Users size={18} color="#168BFF" />
+              MULTIPLAYER
+            </span>
+            <span style={{ fontSize: '0.68rem', color: '#22C55E', letterSpacing: '0.12em' }}>
+              RACE & FREE RIDE
+            </span>
           </button>
 
           <button

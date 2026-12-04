@@ -3,6 +3,7 @@ import { Camera, Home, Play, RotateCcw, Settings, Wrench } from 'lucide-react';
 import { AstrixorLogo } from './AstrixorLogo';
 import { useGameStore } from '../store/gameStore';
 import { soundEngine } from '../audio/soundEngine';
+import { multiplayerClient } from '../multiplayer/multiplayerClient';
 
 export const PauseMenu: React.FC = () => {
   const paused = useGameStore((s) => s.paused);
@@ -147,6 +148,7 @@ export const PauseMenu: React.FC = () => {
             className="btn-secondary font-display"
             onClick={() => {
               soundEngine.silence();
+              multiplayerClient.leave();
               setScreen('menu');
             }}
             style={{

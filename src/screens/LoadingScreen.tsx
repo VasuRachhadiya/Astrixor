@@ -44,7 +44,22 @@ export const LoadingScreen: React.FC = () => {
       if (target >= 100 && rapierReady) {
         window.clearInterval(timer);
         window.setTimeout(() => {
-          if (mounted) setScreen('menu');
+          if (!mounted) return;
+          const params = new URLSearchParams(window.location.search);
+          const inviteRoom = params.get('room');
+          if (inviteRoom && inviteRoom.trim()) {
+            const inviteMode = params.get('mode') === 'race' ? 'race' : 'free_roam';
+            const inviteEvent = params.get('event');
+            const st = useGameStore.getState();
+            st.setMultiplayerPatch({
+              roomCode: inviteRoom.trim().toUpperCase().slice(0, 24),
+              mode: inviteMode,
+              ...(inviteEvent ? { eventId: inviteEvent } : {}),
+            });
+            setScreen('multiplayer');
+          } else {
+            setScreen('menu');
+          }
         }, 280);
       }
     }, 35);

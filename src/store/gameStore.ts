@@ -5,6 +5,7 @@ import {
   EventRecord,
   GameSettings,
   LiveTelemetry,
+  MultiplayerSession,
   RacingEvent,
   ScreenId,
 } from '../types/game';
@@ -16,6 +17,34 @@ import { getLoopSpawn } from '../world/worldMath';
 const STORAGE_KEY_SETTINGS = 'astrixor_settings_v1';
 const STORAGE_KEY_GARAGE = 'astrixor_garage_v1';
 const STORAGE_KEY_RECORDS = 'astrixor_records_v1';
+const STORAGE_KEY_MP_NAME = 'astrixor_mp_name_v1';
+
+function createLocalPlayerId(): string {
+  return `AX-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+}
+
+function loadPlayerName(): string {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_MP_NAME);
+    if (saved && saved.trim()) return saved.trim().slice(0, 16);
+  } catch {
+    // ignore
+  }
+  return `RACER-${Math.floor(100 + Math.random() * 900)}`;
+}
+
+const INITIAL_MULTIPLAYER: MultiplayerSession = {
+  enabled: false,
+  roomCode: 'PUBLIC-CITY',
+  playerId: createLocalPlayerId(),
+  playerName: loadPlayerName(),
+  mode: 'free_roam',
+  eventId: RACING_EVENTS[0].id,
+  biomeId: 'city',
+  isHost: true,
+  connected: false,
+  remotePlayers: {},
+};
 
 const DEFAULT_SETTINGS: GameSettings = {
   speedUnit: 'kmh',
@@ -88,7 +117,7 @@ const INITIAL_TELEMETRY: LiveTelemetry = {
   steerAngle: 0,
   throttle: 0,
   brake: 0,
-  position: [0, 3, -340],
+  position: [0, 3, -980],
   heading: Math.PI / 2,
   raceStatus: 'idle',
   countdownValue: 3,
@@ -118,6 +147,7 @@ interface GameStore {
   settings: GameSettings;
   records: Record<string, EventRecord>;
   telemetry: LiveTelemetry;
+  multiplayer: MultiplayerSession;
 
   // Actions
   setScreen: (screen: ScreenId) => void;
@@ -129,6 +159,10 @@ interface GameStore {
   updateCarCustomization: (carId: string, patch: Partial<CarCustomization>) => void;
   startFreeRoam: (biomeId?: BiomeId) => void;
   startEvent: (eventId: string) => void;
+  startMultiplayerFreeRoam: (biomeId?: BiomeId) => void;
+  startMultiplayerRace: (eventId?: string) => void;
+  setMultiplayerPatch: (patch: Partial<MultiplayerSession>) => void;
+  setMultiplayerName: (name: string) => void;
   restartSession: () => void;
   triggerRespawn: () => void;
   updateSettings: (patch: Partial<GameSettings>) => void;
@@ -156,6 +190,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   settings: initialSettings,
   records: loadRecords(),
   telemetry: INITIAL_TELEMETRY,
+  multiplayer: INITIAL_MULTIPLAYER,
 
   setScreen: (screen) =>
     set((state) => ({
@@ -218,6 +253,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       screen: 'playing',
       paused: false,
       activeEvent: null,
+      multiplayer: { ...state.multiplayer, enabled: false, connected: false },
       spawnOverride: {
         pos: spawn.pos,
         yaw: spawn.yaw,
@@ -241,6 +277,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       screen: 'playing',
       paused: false,
       activeEvent: ev,
+      multiplayer: { ...state.multiplayer, enabled: false, connected: false },
       spawnOverride: null,
       cameraMode: state.settings.defaultCamera,
       settings: { ...state.settings, weather: ev.weatherPreset },
@@ -254,6 +291,106 @@ export const useGameStore = create<GameStore>((set, get) => ({
         totalCheckpoints: ev.checkpointIndices.length,
         totalRacers: ev.opponents + 1,
       },
+    }));
+  },
+
+  startMultiplayerFreeRoam: (biomeId = 'city') => {
+    const biome = BIOMES.find((b) => b.id === biomeId) ?? BIOMES[0];
+    // Deterministic lane separation across the 6-lane avenue so peers never collide on spawn
+    const state = get();
+    let hash = 0;
+    for (let i = 0; i < state.multiplayer.playerId.length; i++) {
+      hash = (hash * 31 + state.multiplayer.playerId.charCodeAt(i)) | 0;
+    }
+    const slot = Math.abs(hash) % 6;
+    const laneOffset = -9 + (slot % 3) * 9;
+    const rowOffset = Math.floor(slot / 3);
+    const spawn = getLoopSpawn((biome.spawnLoopIndex + rowOffset) % 240, laneOffset);
+    set((s) => ({
+      screen: 'playing',
+      paused: false,
+      activeEvent: null,
+      multiplayer: {
+        ...s.multiplayer,
+        enabled: true,
+        connected: true,
+        mode: 'free_roam',
+        biomeId: biome.id,
+      },
+      spawnOverride: {
+        pos: spawn.pos,
+        yaw: spawn.yaw,
+        biome: biome.id,
+      },
+      cameraMode: s.settings.defaultCamera,
+      resetCounter: s.resetCounter + 1,
+      telemetry: {
+        ...INITIAL_TELEMETRY,
+        position: spawn.pos,
+        heading: spawn.yaw,
+        currentBiome: biome.id,
+        raceStatus: 'idle',
+      },
+    }));
+  },
+
+  startMultiplayerRace: (eventId) => {
+    const state = get();
+    const targetId = eventId ?? state.multiplayer.eventId;
+    const ev = RACING_EVENTS.find((e) => e.id === targetId) ?? RACING_EVENTS[0];
+    const remoteCount = Object.keys(state.multiplayer.remotePlayers).length;
+    let hash = 0;
+    for (let i = 0; i < state.multiplayer.playerId.length; i++) {
+      hash = (hash * 31 + state.multiplayer.playerId.charCodeAt(i)) | 0;
+    }
+    const slot = Math.abs(hash) % 4;
+    const laneOffset = -6 + (slot % 2) * 12;
+    const spawn = getLoopSpawn((ev.startIndex - Math.floor(slot / 2) + 240) % 240, laneOffset);
+    set((s) => ({
+      screen: 'playing',
+      paused: false,
+      activeEvent: ev,
+      multiplayer: {
+        ...s.multiplayer,
+        enabled: true,
+        connected: true,
+        mode: 'race',
+        eventId: ev.id,
+      },
+      spawnOverride: {
+        pos: spawn.pos,
+        yaw: spawn.yaw,
+        biome: ev.biome,
+      },
+      cameraMode: s.settings.defaultCamera,
+      settings: { ...s.settings, weather: ev.weatherPreset },
+      resetCounter: s.resetCounter + 1,
+      telemetry: {
+        ...INITIAL_TELEMETRY,
+        currentBiome: ev.biome,
+        raceStatus: 'countdown',
+        countdownValue: 3,
+        totalLaps: ev.laps,
+        totalCheckpoints: ev.checkpointIndices.length,
+        totalRacers: ev.opponents + 1 + remoteCount,
+      },
+    }));
+  },
+
+  setMultiplayerPatch: (patch) =>
+    set((state) => ({
+      multiplayer: { ...state.multiplayer, ...patch },
+    })),
+
+  setMultiplayerName: (name) => {
+    const cleaned = name.slice(0, 16);
+    try {
+      localStorage.setItem(STORAGE_KEY_MP_NAME, cleaned);
+    } catch {
+      // ignore
+    }
+    set((state) => ({
+      multiplayer: { ...state.multiplayer, playerName: cleaned },
     }));
   },
 

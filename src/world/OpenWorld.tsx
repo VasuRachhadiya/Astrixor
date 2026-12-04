@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { RigidBody, CuboidCollider, CylinderCollider } from '@react-three/rapier';
 import {
   CITY_AVENUES,
+  CITY_INTERSECTIONS,
   CityAvenue,
   MAIN_ROAD_CURVE,
   MAIN_ROAD_WIDTH,
@@ -13,6 +14,7 @@ import {
   getExpresswayY,
   getNearestRoadInfo,
   getTerrainHeight,
+  isInsideCityDatum,
 } from './worldMath';
 import { WeatherMode } from '../types/game';
 
@@ -22,55 +24,65 @@ interface OpenWorldProps {
 }
 
 /**
- * Realistic multi-lane asphalt texture with weathered aggregate, tire-wear tracks,
- * crisp white outer edge lines, dashed lane markings, and grey concrete shoulders.
+ * High-resolution 6-lane road texture:
+ * Concrete curbs/shoulders + 3 lanes each direction + double solid yellow center divider.
  */
-function createRoadTexture(isNightOrRain: boolean): THREE.CanvasTexture {
+function createSixLaneRoadTexture(isNightOrRain: boolean): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
+  canvas.width = 1024;
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
-  // Outer concrete/gravel shoulder (u in [0..0.08] and [0.92..1.0])
-  ctx.fillStyle = isNightOrRain ? '#2C3340' : '#4B5563';
-  ctx.fillRect(0, 0, 512, 512);
+  // Outer concrete curb / shoulder (u in [0..0.05] and [0.95..1.0])
+  ctx.fillStyle = isNightOrRain ? '#2E3543' : '#647082';
+  ctx.fillRect(0, 0, 1024, 512);
 
-  // Raised curb edge shadow
-  ctx.fillStyle = '#1E2430';
-  ctx.fillRect(36, 0, 6, 512);
-  ctx.fillRect(470, 0, 6, 512);
+  // Inner curb shadow line
+  ctx.fillStyle = '#1B212C';
+  ctx.fillRect(46, 0, 6, 512);
+  ctx.fillRect(972, 0, 6, 512);
 
-  // Main realistic weathered asphalt deck
-  ctx.fillStyle = isNightOrRain ? '#1C2029' : '#2A2F3A';
-  ctx.fillRect(42, 0, 428, 512);
+  // Main weathered 6-lane asphalt surface
+  ctx.fillStyle = isNightOrRain ? '#1B202A' : '#292E39';
+  ctx.fillRect(52, 0, 920, 512);
 
-  // Subtle darker rubber tire-wear tracks in both lanes
-  ctx.fillStyle = isNightOrRain ? 'rgba(10,12,18,0.28)' : 'rgba(20,24,32,0.24)';
-  ctx.fillRect(110, 0, 46, 512);
-  ctx.fillRect(175, 0, 46, 512);
-  ctx.fillRect(290, 0, 46, 512);
-  ctx.fillRect(355, 0, 46, 512);
+  // Subtle tire-wear tracks across all 6 lanes
+  const laneCenters = [128, 280, 428, 596, 744, 896];
+  ctx.fillStyle = isNightOrRain ? 'rgba(8,10,16,0.28)' : 'rgba(18,22,30,0.22)';
+  laneCenters.forEach((cx) => {
+    ctx.fillRect(cx - 28, 0, 18, 512);
+    ctx.fillRect(cx + 10, 0, 18, 512);
+  });
 
-  // Fine asphalt mineral aggregate speckle
-  for (let i = 0; i < 6500; i++) {
-    const x = 42 + Math.random() * 428;
+  // Fine asphalt mineral grain
+  for (let i = 0; i < 8000; i++) {
+    const x = 52 + Math.random() * 920;
     const y = Math.random() * 512;
-    const v = 32 + Math.floor(Math.random() * 34);
+    const v = 30 + Math.floor(Math.random() * 34);
     ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // Crisp solid white road edge markings
-  ctx.fillStyle = '#E5ECF6';
-  ctx.fillRect(50, 0, 7, 512);
-  ctx.fillRect(455, 0, 7, 512);
+  // Solid crisp white outer edge lines
+  ctx.fillStyle = '#E8EEF8';
+  ctx.fillRect(58, 0, 7, 512);
+  ctx.fillRect(959, 0, 7, 512);
 
-  // Realistic double-amber highway center line (dashed)
-  ctx.fillStyle = '#F5B82E';
-  for (let y = 14; y < 512; y += 64) {
-    ctx.fillRect(247, y, 6, 36);
-    ctx.fillRect(259, y, 6, 36);
+  // Dashed white lane dividers separating 3 outbound + 3 inbound lanes
+  ctx.fillStyle = '#E2E8F0';
+  const laneDividers = [204, 354, 670, 820];
+  for (let y = 16; y < 512; y += 64) {
+    laneDividers.forEach((lx) => {
+      ctx.fillRect(lx - 3, y, 6, 32);
+    });
   }
+
+  // Central double solid yellow divider + painted median
+  ctx.fillStyle = '#1E2430';
+  ctx.fillRect(496, 0, 32, 512);
+  ctx.fillStyle = '#F5B82E';
+  ctx.fillRect(498, 0, 7, 512);
+  ctx.fillRect(519, 0, 7, 512);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
@@ -81,43 +93,46 @@ function createRoadTexture(isNightOrRain: boolean): THREE.CanvasTexture {
 }
 
 /**
- * Clean intersection pad texture with asphalt and white zebra crosswalks.
+ * Clean 6-lane intersection pad with 4-way stop bars and zebra crosswalks.
  */
 function createCrosswalkTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 512;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#2A2F3A';
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = '#292E39';
+  ctx.fillRect(0, 0, 512, 512);
 
-  for (let i = 0; i < 2000; i++) {
-    const x = Math.random() * 256;
-    const y = Math.random() * 256;
-    const v = 34 + Math.floor(Math.random() * 26);
-    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+  for (let i = 0; i < 4000; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const v = 30 + Math.floor(Math.random() * 30);
+    ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // 4-way zebra crosswalk stripes
-  ctx.fillStyle = '#E5ECF6';
-  for (let p = 44; p <= 204; p += 20) {
-    ctx.fillRect(p, 8, 10, 26);    // North crosswalk
-    ctx.fillRect(p, 222, 10, 26);  // South crosswalk
-    ctx.fillRect(8, p, 26, 10);    // West crosswalk
-    ctx.fillRect(222, p, 26, 10);  // East crosswalk
+  // White crosswalk zebra bars & stop lines on all 4 sides
+  ctx.fillStyle = '#E8EEF8';
+  for (let p = 56; p <= 440; p += 32) {
+    ctx.fillRect(p, 14, 16, 40);
+    ctx.fillRect(p, 458, 16, 40);
+    ctx.fillRect(14, p, 40, 16);
+    ctx.fillRect(458, p, 40, 16);
   }
 
+  // Stop lines
+  ctx.fillRect(52, 62, 194, 6);
+  ctx.fillRect(266, 444, 194, 6);
+  ctx.fillRect(62, 266, 6, 194);
+  ctx.fillRect(444, 52, 6, 194);
+
   const tex = new THREE.CanvasTexture(canvas);
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
 }
 
-/**
- * Architectural glass curtain-wall & lit office window facade texture for colorful skyscrapers.
- */
 function createBuildingFacadeTexture(isNight: boolean): {
   map: THREE.CanvasTexture;
   emissiveMap: THREE.CanvasTexture;
@@ -132,8 +147,7 @@ function createBuildingFacadeTexture(isNight: boolean): {
   emCanvas.height = 512;
   const emCtx = emCanvas.getContext('2d')!;
 
-  // Light neutral structural cladding so instanceColor tints each building cleanly
-  ctx.fillStyle = '#D8E0EC';
+  ctx.fillStyle = '#DCE4F0';
   ctx.fillRect(0, 0, 256, 512);
 
   emCtx.fillStyle = '#000000';
@@ -153,8 +167,7 @@ function createBuildingFacadeTexture(isNight: boolean): {
   };
 
   for (let r = 0; r < rows; r++) {
-    // Horizontal architectural spandrel band
-    ctx.fillStyle = '#BCC6D6';
+    ctx.fillStyle = '#BEC8D8';
     ctx.fillRect(0, r * cellH, 256, 4);
 
     for (let c = 0; c < cols; c++) {
@@ -164,13 +177,11 @@ function createBuildingFacadeTexture(isNight: boolean): {
       const wh = cellH - padY * 1.6;
 
       const litRoll = rand();
-      if (litRoll > 0.58) {
-        // Warm / cool lit glass window
+      if (litRoll > 0.56) {
         const warm = rand() > 0.45;
         ctx.fillStyle = isNight ? (warm ? '#FDE68A' : '#BAE6FD') : '#93C5FD';
         emCtx.fillStyle = warm ? '#FBBF24' : '#60A5FA';
       } else {
-        // Reflective tinted architectural glass
         ctx.fillStyle = isNight ? '#1E293B' : '#475569';
         emCtx.fillStyle = '#0B1220';
       }
@@ -194,9 +205,11 @@ function createBuildingFacadeTexture(isNight: boolean): {
 }
 
 function buildAvenueGeometry(av: CityAvenue): THREE.BufferGeometry {
-  const steps = Math.max(24, Math.round(Math.abs(av.end - av.start) / 26));
+  const steps = Math.max(24, Math.round(Math.abs(av.end - av.start) / 24));
   const halfW = av.width * 0.5;
-  const shoulderW = halfW + 4.2;
+  const shoulderW = av.inCity ? halfW + 1.2 : halfW + 3.8;
+  const shoulderDrop = av.inCity ? 0.01 : -0.45;
+  const deckLift = av.axis === 'x' ? 0.025 : 0.032; // slight clean separation where N-S meets E-W
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -209,22 +222,22 @@ function buildAvenueGeometry(av: CityAvenue): THREE.BufferGeometry {
 
     if (av.axis === 'x') {
       const x = av.fixedCoord;
-      positions.push(x - shoulderW, y - 0.55, coord);
-      positions.push(x - halfW, y + 0.05, coord);
-      positions.push(x + halfW, y + 0.05, coord);
-      positions.push(x + shoulderW, y - 0.55, coord);
+      positions.push(x - shoulderW, y + shoulderDrop, coord);
+      positions.push(x - halfW, y + deckLift, coord);
+      positions.push(x + halfW, y + deckLift, coord);
+      positions.push(x + shoulderW, y + shoulderDrop, coord);
     } else {
       const z = av.fixedCoord;
-      positions.push(coord, y - 0.55, z + shoulderW);
-      positions.push(coord, y + 0.05, z + halfW);
-      positions.push(coord, y + 0.05, z - halfW);
-      positions.push(coord, y - 0.55, z - shoulderW);
+      positions.push(coord, y + shoulderDrop, z + shoulderW);
+      positions.push(coord, y + deckLift, z + halfW);
+      positions.push(coord, y + deckLift, z - halfW);
+      positions.push(coord, y + shoulderDrop, z - shoulderW);
     }
 
-    const v = t * (len / 15);
+    const v = t * (len / 22);
     uvs.push(0, v);
-    uvs.push(0.08, v);
-    uvs.push(0.92, v);
+    uvs.push(0.05, v);
+    uvs.push(0.95, v);
     uvs.push(1, v);
 
     if (i < steps) {
@@ -265,33 +278,34 @@ export const CITY_BUILDINGS_DATA: CityBuildingData[] = (() => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  // Vibrant realistic architectural tones: glass blues, sandstone, terracotta, emerald, pearl, slate
+
   const tones = [
-    '#5B8EC9', // Curtain-wall Sky Blue
+    '#5B8EC9', // Sky Blue Glass
     '#E2E8F0', // Pearl Limestone
     '#D99B52', // Warm Sandstone
-    '#3E9C8B', // Emerald Glass Tower
-    '#C9684B', // Terracotta / Brick
+    '#3E9C8B', // Emerald Glass
+    '#C9684B', // Terracotta Brick
     '#8EA2BD', // Silver Aluminum
-    '#A78BFA', // Modern Violet Glass
+    '#A78BFA', // Violet Glass
     '#64748B', // Steel Grey
   ];
   const crownColors = ['#168BFF', '#38BDF8', '#F59E0B', '#10B981', '#EC4899'];
 
-  for (let gx = -540; gx <= 540; gx += 64) {
-    for (let gz = -1030; gz <= -230; gz += 64) {
+  // Massive 4x4 Downtown Grid & Perimeter Skyline
+  for (let gx = -700; gx <= 700; gx += 62) {
+    for (let gz = -1140; gz <= -190; gz += 62) {
       const x = gx + (rand() - 0.5) * 10;
       const z = gz + (rand() - 0.5) * 10;
       const w = 22 + rand() * 18;
       const d = 22 + rand() * 18;
       const halfDiag = Math.max(w, d) * 0.5;
       const near = getNearestRoadInfo(x, z);
-      // Guarantee clean sidewalk clearance so no building ever overlaps roads/shoulders
-      if (near.dist < near.halfWidth + halfDiag + 11) continue;
+      // Clean sidewalk margin around 6-lane boulevards
+      if (near.dist < near.halfWidth + halfDiag + 8) continue;
 
-      const distDowntown = Math.hypot(x, z + 560);
-      const tallBonus = distDowntown < 280 ? 48 : 12;
-      const h = 28 + tallBonus + rand() * 86;
+      const distDowntown = Math.hypot(x, z + 600);
+      const tallBonus = distDowntown < 360 ? 55 : 14;
+      const h = 30 + tallBonus + rand() * 95;
       const y = getTerrainHeight(x, z);
       list.push({
         x,
@@ -309,21 +323,9 @@ export const CITY_BUILDINGS_DATA: CityBuildingData[] = (() => {
   return list;
 })();
 
-const CITY_INTERSECTIONS: Array<[number, number]> = [
-  [-300, -840],
-  [0, -840],
-  [300, -840],
-  [-300, -560],
-  [0, -560],
-  [300, -560],
-  [-300, -280],
-  [0, -280],
-  [300, -280],
-];
-
 export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
   const waterRef = useRef<THREE.Mesh>(null);
-  const segs = quality === 'low' ? 88 : 112;
+  const segs = quality === 'low' ? 96 : 120;
 
   const bldMeshRef = useRef<THREE.InstancedMesh>(null);
   const bldCrownMeshRef = useRef<THREE.InstancedMesh>(null);
@@ -338,7 +340,6 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
   const lampPoleRef = useRef<THREE.InstancedMesh>(null);
   const lampHeadRef = useRef<THREE.InstancedMesh>(null);
 
-  // 1. Vertex-colored continuous 2400m x 2400m terrain geometry
   const terrainGeometry = useMemo(() => {
     const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, segs, segs);
     geo.rotateX(-Math.PI / 2);
@@ -356,11 +357,10 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
       const biome = getBiomeAt(x, z);
       const noise = Math.sin(x * 0.04) * Math.cos(z * 0.04) * 0.04;
 
-      if (x > 955) {
+      if (x > 1240) {
         c.set('#D4BF98').offsetHSL(0, 0, noise * 0.4);
       } else if (biome === 'city') {
-        // Paved urban concrete / parkland tones instead of dreary black
-        c.set('#475569').offsetHSL(0, 0, noise * 0.25);
+        c.set('#475569').offsetHSL(0, 0, noise * 0.2);
       } else if (biome === 'forest') {
         c.set('#1F4D30').offsetHSL(0, 0, noise);
       } else if (biome === 'coast') {
@@ -368,7 +368,7 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
       } else if (biome === 'desert') {
         c.set('#B3653C').offsetHSL(0, 0, noise);
       } else {
-        if (y > 30) {
+        if (y > 32) {
           c.set('#687387').offsetHSL(0, 0, noise);
         } else {
           c.set('#404B5C').offsetHSL(0, 0, noise);
@@ -385,11 +385,10 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
     return geo;
   }, [segs]);
 
-  // 2. Smooth 360° Main Loop Highway with Sloped Concrete Shoulders (0.065m height avoids avenue z-fighting)
+  // 2. Smooth 360° 6-Lane Main Highway Loop
   const mainRoadGeometry = useMemo(() => {
-    const steps = 600;
+    const steps = 720;
     const halfW = MAIN_ROAD_WIDTH * 0.5;
-    const shoulderW = halfW + 4.8;
     const positions: number[] = [];
     const uvs: number[] = [];
     const indices: number[] = [];
@@ -401,20 +400,24 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
       const tan = MAIN_ROAD_CURVE.getTangentAt(t).normalize();
       const right = new THREE.Vector3().crossVectors(tan, up).normalize();
 
+      const inCity = isInsideCityDatum(p.x, p.z);
+      const shoulderW = inCity ? halfW + 1.4 : halfW + 4.2;
+      const shoulderDrop = inCity ? 0.01 : -0.45;
+
       const ol = p.clone().addScaledVector(right, -shoulderW);
       const il = p.clone().addScaledVector(right, -halfW);
       const ir = p.clone().addScaledVector(right, halfW);
       const or = p.clone().addScaledVector(right, shoulderW);
 
-      positions.push(ol.x, ol.y - 0.55, ol.z);
-      positions.push(il.x, il.y + 0.065, il.z);
-      positions.push(ir.x, ir.y + 0.065, ir.z);
-      positions.push(or.x, or.y - 0.55, or.z);
+      positions.push(ol.x, ol.y + shoulderDrop, ol.z);
+      positions.push(il.x, il.y + 0.04, il.z);
+      positions.push(ir.x, ir.y + 0.04, ir.z);
+      positions.push(or.x, or.y + shoulderDrop, or.z);
 
-      const v = (i / steps) * 320;
+      const v = (i / steps) * 340;
       uvs.push(0, v);
-      uvs.push(0.08, v);
-      uvs.push(0.92, v);
+      uvs.push(0.05, v);
+      uvs.push(0.95, v);
       uvs.push(1, v);
 
       if (i < steps) {
@@ -436,14 +439,13 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
     return geo;
   }, []);
 
-  // 3. Interconnected City Boulevards & Central Expressway
   const avenueGeometries = useMemo(
     () => CITY_AVENUES.map((av) => ({ id: av.id, geo: buildAvenueGeometry(av) })),
     []
   );
 
   const roadTexture = useMemo(
-    () => createRoadTexture(weather === 'night' || weather === 'rain'),
+    () => createSixLaneRoadTexture(weather === 'night' || weather === 'rain'),
     [weather]
   );
   const crosswalkTexture = useMemo(() => createCrosswalkTexture(), []);
@@ -452,7 +454,6 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
     [weather]
   );
 
-  // 4. World Props Data with strict road clearances & properly pitched guardrails
   const worldObjects = useMemo(() => {
     const pines: Array<{ x: number; y: number; z: number; scale: number }> = [];
     const palms: Array<{ x: number; y: number; z: number; scale: number }> = [];
@@ -466,31 +467,31 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
       return (seed - 1) / 2147483646;
     };
 
-    for (let i = 0; i < 180; i++) {
-      const x = 340 + rand() * 640;
-      const z = -660 + rand() * 720;
+    for (let i = 0; i < 200; i++) {
+      const x = 560 + rand() * 720;
+      const z = -820 + rand() * 880;
       const near = getNearestRoadInfo(x, z);
       if (near.dist < near.halfWidth + 14) continue;
-      if (x > 945) continue;
+      if (x > 1230) continue;
       const y = getTerrainHeight(x, z);
       pines.push({ x, y, z, scale: 1.0 + rand() * 1.1 });
     }
 
-    for (let i = 0; i < 100; i++) {
-      const isBayfront = i < 40;
-      const x = isBayfront ? -480 + rand() * 960 : 520 + rand() * 440;
-      const z = isBayfront ? -255 + rand() * 55 : 80 + rand() * 820;
+    for (let i = 0; i < 110; i++) {
+      const isBayfront = i < 45;
+      const x = isBayfront ? -620 + rand() * 1240 : 680 + rand() * 540;
+      const z = isBayfront ? -205 + rand() * 45 : 100 + rand() * 980;
       const near = getNearestRoadInfo(x, z);
       if (near.dist < near.halfWidth + 12) continue;
-      if (x > 955) continue;
+      if (x > 1235) continue;
       const y = getTerrainHeight(x, z);
       palms.push({ x, y, z, scale: 0.9 + rand() * 0.65 });
     }
 
-    for (let i = 0; i < 140; i++) {
-      const isDesert = i < 75;
-      const x = isDesert ? -880 + rand() * 1260 : -1120 + rand() * 640;
-      const z = isDesert ? 340 + rand() * 740 : -720 + rand() * 1160;
+    for (let i = 0; i < 150; i++) {
+      const isDesert = i < 80;
+      const x = isDesert ? -1050 + rand() * 1550 : -1450 + rand() * 820;
+      const z = isDesert ? 420 + rand() * 880 : -880 + rand() * 1400;
       const sx = isDesert ? 8 + rand() * 18 : 7 + rand() * 16;
       const sy = isDesert ? 6 + rand() * 24 : 9 + rand() * 28;
       const sz = isDesert ? 8 + rand() * 18 : 7 + rand() * 16;
@@ -508,7 +509,6 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
       });
     }
 
-    // Properly pitched & centered guardrails along outer mountain & coastal edges
     for (let i = 0; i < ROAD_SAMPLES.length; i++) {
       const s = ROAD_SAMPLES[i];
       if (s.biome === 'mountain' || s.biome === 'coast') {
@@ -562,9 +562,8 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
         bldMeshRef.current!.setMatrixAt(i, dummy.matrix);
         bldMeshRef.current!.setColorAt(i, color.set(b.tone));
 
-        // Street-level commercial podium base
         dummy.position.set(b.x, b.y + 3.2, b.z);
-        dummy.scale.set(b.w + 2.4, 6.4, b.d + 2.4);
+        dummy.scale.set(b.w + 2.2, 6.4, b.d + 2.2);
         dummy.updateMatrix();
         bldBaseMeshRef.current!.setMatrixAt(i, dummy.matrix);
         bldBaseMeshRef.current!.setColorAt(i, color.set('#334155'));
@@ -694,7 +693,7 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
         </mesh>
       </RigidBody>
 
-      {/* Main 360° Highway Loop */}
+      {/* Main 360° 6-Lane Highway Loop */}
       <RigidBody type="fixed" colliders="trimesh" friction={1.1} restitution={0.02}>
         <mesh geometry={mainRoadGeometry} receiveShadow>
           <meshStandardMaterial
@@ -706,7 +705,7 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
         </mesh>
       </RigidBody>
 
-      {/* Interconnected City Grid Avenues & Central Expressway */}
+      {/* Interconnected 6-Lane Big City Boulevards & Central Expressway */}
       {avenueGeometries.map((av) => (
         <RigidBody key={av.id} type="fixed" colliders="trimesh" friction={1.1} restitution={0.02}>
           <mesh geometry={av.geo} receiveShadow>
@@ -720,15 +719,15 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
         </RigidBody>
       ))}
 
-      {/* Clean Crosswalk Intersection Pads (avoids z-fighting at 4-way city junctions) */}
+      {/* Clean 6-Lane Crosswalk Intersection Pads at all 17 City Junctions */}
       {CITY_INTERSECTIONS.map(([ix, iz], idx) => (
         <mesh
           key={`int-${idx}`}
-          position={[ix, 1.675, iz]}
+          position={[ix, 1.655, iz]}
           rotation={[-Math.PI / 2, 0, 0]}
           receiveShadow
         >
-          <planeGeometry args={[18.5, 18.5]} />
+          <planeGeometry args={[28, 28]} />
           <meshStandardMaterial
             map={crosswalkTexture}
             roughness={isWet ? 0.24 : 0.72}
@@ -740,11 +739,11 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
       {/* Central Observatory Roundabout Hub */}
       <RigidBody type="fixed" colliders="cuboid" friction={1.1}>
         <mesh position={[0, getExpresswayY(0) + 0.04, 0]} receiveShadow>
-          <cylinderGeometry args={[46, 46, 0.3, 40]} />
-          <meshStandardMaterial color="#2A2F3A" roughness={0.68} />
+          <cylinderGeometry args={[52, 52, 0.3, 40]} />
+          <meshStandardMaterial color="#292E39" roughness={0.68} />
         </mesh>
-        <mesh position={[0, getExpresswayY(0) + 14, 0]} castShadow>
-          <cylinderGeometry args={[2.0, 4.8, 28, 6]} />
+        <mesh position={[0, getExpresswayY(0) + 15, 0]} castShadow>
+          <cylinderGeometry args={[2.2, 5.2, 30, 6]} />
           <meshStandardMaterial
             color="#1E293B"
             emissive="#168BFF"
@@ -756,8 +755,8 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
       </RigidBody>
 
       {/* Ocean Plane on East / South-East Coast */}
-      <mesh ref={waterRef} position={[1480, -0.45, 180]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[1100, 2800]} />
+      <mesh ref={waterRef} position={[1900, -0.45, 200]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[1400, 3400]} />
         <meshStandardMaterial
           color={isNight ? '#061D36' : '#0B5A9E'}
           roughness={0.14}
@@ -767,15 +766,15 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
 
       {/* Static Colliders (Boundary Walls, Buildings, Roadside Trees/Rocks, Pitched Guardrails) */}
       <RigidBody type="fixed" colliders={false}>
-        <CuboidCollider args={[1240, 140, 8]} position={[0, 70, -1180]} />
-        <CuboidCollider args={[1240, 140, 8]} position={[0, 70, 1180]} />
-        <CuboidCollider args={[8, 140, 1240]} position={[-1180, 70, 0]} />
-        <CuboidCollider args={[8, 140, 1240]} position={[1040, 70, 0]} />
+        <CuboidCollider args={[1640, 150, 8]} position={[0, 75, -1560]} />
+        <CuboidCollider args={[1640, 150, 8]} position={[0, 75, 1560]} />
+        <CuboidCollider args={[8, 150, 1640]} position={[-1560, 75, 0]} />
+        <CuboidCollider args={[8, 150, 1640]} position={[1360, 75, 0]} />
 
         {CITY_BUILDINGS_DATA.map((b, i) => (
           <CuboidCollider
             key={`bc-${i}`}
-            args={[b.w * 0.5 + 1.2, b.h * 0.5, b.d * 0.5 + 1.2]}
+            args={[b.w * 0.5 + 1.1, b.h * 0.5, b.d * 0.5 + 1.1]}
             position={[b.x, b.y + b.h * 0.5, b.z]}
           />
         ))}
@@ -816,20 +815,20 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
         ))}
       </RigidBody>
 
-      {/* ASTRIXOR Metropolis Start/Finish Grand Gantry */}
-      <group position={[0, 1.6, -840]} rotation={[0, Math.PI / 2, 0]}>
+      {/* ASTRIXOR Metropolis Start/Finish Grand 6-Lane Gantry */}
+      <group position={[0, 1.6, -980]} rotation={[0, Math.PI / 2, 0]}>
         <RigidBody type="fixed" colliders="cuboid">
-          <mesh position={[-11.0, 4.5, 0]}>
-            <boxGeometry args={[1.3, 9.5, 1.5]} />
+          <mesh position={[-15.5, 5.0, 0]}>
+            <boxGeometry args={[1.4, 10.5, 1.6]} />
             <meshStandardMaterial color="#1E293B" metalness={0.6} roughness={0.3} />
           </mesh>
-          <mesh position={[11.0, 4.5, 0]}>
-            <boxGeometry args={[1.3, 9.5, 1.5]} />
+          <mesh position={[15.5, 5.0, 0]}>
+            <boxGeometry args={[1.4, 10.5, 1.6]} />
             <meshStandardMaterial color="#1E293B" metalness={0.6} roughness={0.3} />
           </mesh>
         </RigidBody>
-        <mesh position={[0, 9.0, 0]}>
-          <boxGeometry args={[23.5, 1.7, 1.7]} />
+        <mesh position={[0, 9.8, 0]}>
+          <boxGeometry args={[32.5, 1.8, 1.8]} />
           <meshStandardMaterial
             color="#0F172A"
             emissive="#168BFF"
@@ -838,8 +837,8 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
             roughness={0.25}
           />
         </mesh>
-        <mesh position={[0, 8.0, 0]}>
-          <boxGeometry args={[21, 0.28, 1.8]} />
+        <mesh position={[0, 8.7, 0]}>
+          <boxGeometry args={[30, 0.3, 1.9]} />
           <meshStandardMaterial color="#168BFF" emissive="#168BFF" emissiveIntensity={1.6} />
         </mesh>
       </group>
@@ -862,7 +861,6 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
         />
       </instancedMesh>
 
-      {/* Commercial Podium Bases */}
       <instancedMesh
         ref={bldBaseMeshRef}
         args={[undefined, undefined, CITY_BUILDINGS_DATA.length]}
@@ -872,7 +870,6 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
         <meshStandardMaterial roughness={0.55} metalness={0.25} />
       </instancedMesh>
 
-      {/* Colorful Rooftop Architectural Crowns */}
       <instancedMesh
         ref={bldCrownMeshRef}
         args={[undefined, undefined, accentBuildings.length]}
@@ -887,7 +884,6 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
         />
       </instancedMesh>
 
-      {/* Instanced Forest Pines */}
       <instancedMesh ref={pineTrunkRef} args={[undefined, undefined, worldObjects.pines.length]} frustumCulled={false}>
         <cylinderGeometry args={[0.32, 0.5, 3.2, 6]} />
         <meshStandardMaterial color="#4B3621" roughness={0.95} />
@@ -901,7 +897,6 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
         <meshStandardMaterial color="#23663E" roughness={0.88} />
       </instancedMesh>
 
-      {/* Instanced Palms */}
       <instancedMesh ref={palmTrunkRef} args={[undefined, undefined, worldObjects.palms.length]} frustumCulled={false}>
         <cylinderGeometry args={[0.2, 0.36, 6.4, 6]} />
         <meshStandardMaterial color="#735538" roughness={0.92} />
@@ -911,19 +906,16 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
         <meshStandardMaterial color="#277844" roughness={0.85} />
       </instancedMesh>
 
-      {/* Instanced Desert Mesas & Mountain Rocks */}
       <instancedMesh ref={rockMeshRef} args={[undefined, undefined, worldObjects.rocks.length]} frustumCulled={false}>
         <dodecahedronGeometry args={[1, 0]} />
         <meshStandardMaterial roughness={0.94} flatShading />
       </instancedMesh>
 
-      {/* Instanced Pitched Guardrails */}
       <instancedMesh ref={railMeshRef} args={[undefined, undefined, worldObjects.guardrails.length]} frustumCulled={false}>
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial color="#94A3B8" metalness={0.65} roughness={0.32} />
       </instancedMesh>
 
-      {/* Instanced Street Lamps */}
       <instancedMesh ref={lampPoleRef} args={[undefined, undefined, worldObjects.streetLamps.length]} frustumCulled={false}>
         <cylinderGeometry args={[0.11, 0.15, 6.8, 6]} />
         <meshStandardMaterial color="#334155" metalness={0.7} roughness={0.3} />

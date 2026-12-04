@@ -4,8 +4,51 @@ export type ScreenId =
   | 'garage'
   | 'world'
   | 'events'
+  | 'multiplayer'
   | 'settings'
   | 'playing';
+
+export type MultiplayerMode = 'free_roam' | 'race';
+
+export interface RemotePlayerPose {
+  id: string;
+  name: string;
+  carId: string;
+  bodyColor: string;
+  accentColor: string;
+  rimColor: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  speedKmh: number;
+  steerAngle: number;
+  isBraking: boolean;
+  nitroActive: boolean;
+  isDrifting: boolean;
+  inWorld: boolean;
+  mode: MultiplayerMode;
+  eventId?: string | null;
+  lap: number;
+  checkpoint: number;
+  progress: number;
+  finished: boolean;
+  finishTimeSec: number;
+  lastSeenMs: number;
+}
+
+export interface MultiplayerSession {
+  enabled: boolean;
+  roomCode: string;
+  playerId: string;
+  playerName: string;
+  mode: MultiplayerMode;
+  eventId: string;
+  biomeId: BiomeId;
+  isHost: boolean;
+  connected: boolean;
+  remotePlayers: Record<string, RemotePlayerPose>;
+}
 
 export type CameraMode = 'chase' | 'close' | 'hood' | 'bumper' | 'orbit';
 
