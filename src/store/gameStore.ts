@@ -167,6 +167,7 @@ interface GameStore {
   triggerRespawn: () => void;
   updateSettings: (patch: Partial<GameSettings>) => void;
   resetProgress: () => void;
+  clearAllLocalData: () => void;
   setTelemetry: (patch: Partial<LiveTelemetry>) => void;
   recordEventCompletion: (
     eventId: string,
@@ -383,7 +384,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     })),
 
   setMultiplayerName: (name) => {
-    const cleaned = name.slice(0, 16);
+    const cleaned = name.replace(/[^\w\s-]/g, '').slice(0, 16);
     try {
       localStorage.setItem(STORAGE_KEY_MP_NAME, cleaned);
     } catch {
@@ -432,6 +433,28 @@ export const useGameStore = create<GameStore>((set, get) => ({
       // ignore
     }
     set({ records: {} });
+  },
+
+  clearAllLocalData: () => {
+    try {
+      localStorage.removeItem(STORAGE_KEY_SETTINGS);
+      localStorage.removeItem(STORAGE_KEY_GARAGE);
+      localStorage.removeItem(STORAGE_KEY_RECORDS);
+      localStorage.removeItem(STORAGE_KEY_MP_NAME);
+    } catch {
+      // ignore
+    }
+    set((state) => ({
+      settings: DEFAULT_SETTINGS,
+      cameraMode: DEFAULT_SETTINGS.defaultCamera,
+      selectedCarId: DEFAULT_GARAGE.selectedCarId,
+      customizations: DEFAULT_GARAGE.customizations,
+      records: {},
+      multiplayer: {
+        ...state.multiplayer,
+        playerName: `RACER-${Math.floor(100 + Math.random() * 900)}`,
+      },
+    }));
   },
 
   setTelemetry: (patch) =>

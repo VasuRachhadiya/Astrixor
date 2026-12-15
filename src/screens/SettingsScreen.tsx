@@ -10,6 +10,7 @@ export const SettingsScreen: React.FC = () => {
   const settings = useGameStore((s) => s.settings);
   const updateSettings = useGameStore((s) => s.updateSettings);
   const resetProgress = useGameStore((s) => s.resetProgress);
+  const clearAllLocalData = useGameStore((s) => s.clearAllLocalData);
 
   const backTarget = previousScreen === 'playing' ? 'playing' : 'menu';
 
@@ -261,21 +262,42 @@ export const SettingsScreen: React.FC = () => {
             </div>
           </div>
 
-          <button
-            className="btn-secondary"
-            onClick={resetProgress}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              padding: '11px',
-              borderRadius: 8,
-              color: '#FCA5A5',
-            }}
-          >
-            <RotateCcw size={16} /> RESET SAVED EVENT RECORDS
-          </button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: '0.76rem', color: '#93A4BE', lineHeight: 1.45 }}>
+              PRIVACY NOTICE: Game settings, vehicle liveries, records, and your callsign are stored locally in browser storage only. No tracking cookies or analytics servers are used.
+            </div>
+            <button
+              className="btn-secondary"
+              onClick={resetProgress}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                padding: '10px',
+                borderRadius: 8,
+                color: '#FBBF24',
+              }}
+            >
+              <RotateCcw size={16} /> RESET SAVED EVENT RECORDS
+            </button>
+            <button
+              data-testid="settings-clear-all-data"
+              className="btn-secondary"
+              onClick={clearAllLocalData}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                padding: '10px',
+                borderRadius: 8,
+                color: '#FCA5A5',
+              }}
+            >
+              <RotateCcw size={16} /> CLEAR ALL LOCAL DATA
+            </button>
+          </div>
         </div>
       </div>
     </div>

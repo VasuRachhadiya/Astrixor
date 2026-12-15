@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AstrixorLogo } from '../components/AstrixorLogo';
+import { RACING_EVENTS } from '../data/events';
 import { useGameStore } from '../store/gameStore';
 
 const LOADING_PHASES = [
@@ -46,15 +47,19 @@ export const LoadingScreen: React.FC = () => {
         window.setTimeout(() => {
           if (!mounted) return;
           const params = new URLSearchParams(window.location.search);
-          const inviteRoom = params.get('room');
-          if (inviteRoom && inviteRoom.trim()) {
+          const rawRoom = params.get('room');
+          const sanitizedRoom = rawRoom
+            ? rawRoom.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24)
+            : '';
+          if (sanitizedRoom) {
             const inviteMode = params.get('mode') === 'race' ? 'race' : 'free_roam';
-            const inviteEvent = params.get('event');
+            const rawEvent = params.get('event');
+            const validEvent = RACING_EVENTS.find((e) => e.id === rawEvent)?.id;
             const st = useGameStore.getState();
             st.setMultiplayerPatch({
-              roomCode: inviteRoom.trim().toUpperCase().slice(0, 24),
+              roomCode: sanitizedRoom,
               mode: inviteMode,
-              ...(inviteEvent ? { eventId: inviteEvent } : {}),
+              ...(validEvent ? { eventId: validEvent } : {}),
             });
             setScreen('multiplayer');
           } else {

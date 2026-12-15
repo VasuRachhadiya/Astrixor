@@ -1,9 +1,99 @@
 import { joinRoom, Room } from 'trystero';
 import { BiomeId, MultiplayerMode, RemotePlayerPose } from '../types/game';
 import { useGameStore } from '../store/gameStore';
+import { CARS } from '../data/cars';
+import { RACING_EVENTS } from '../data/events';
+import { BIOMES } from '../data/biomes';
 
 const APP_ID = 'astrixor-mp-v1';
 const PEER_TTL_MS = 12000;
+const MAX_ROOM_PEERS = 24;
+const SAFE_ID_RE = /^[A-Za-z0-9_-]{3,32}$/;
+const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+const CAR_ID_SET = new Set(CARS.map((c) => c.id));
+const EVENT_ID_SET = new Set(RACING_EVENTS.map((e) => e.id));
+const BIOME_ID_SET = new Set<string>(BIOMES.map((b) => b.id));
+
+function clampFinite(val: unknown, min: number, max: number, fallback: number): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, val));
+}
+
+function sanitizeIncomingPose(raw: unknown, localId: string): RemotePlayerPose | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as Record<string, unknown>;
+  if (typeof p.id !== 'string' || !SAFE_ID_RE.test(p.id)) return null;
+  if (p.id === localId || p.id === '__proto__' || p.id === 'constructor' || p.id === 'prototype') {
+    return null;
+  }
+
+  const cleanName =
+    typeof p.name === 'string'
+      ? p.name.replace(/[^\w\s-]/g, '').trim().slice(0, 16) || 'RACER'
+      : 'RACER';
+  const carId = typeof p.carId === 'string' && CAR_ID_SET.has(p.carId) ? p.carId : CARS[0].id;
+  const bodyColor =
+    typeof p.bodyColor === 'string' && HEX_COLOR_RE.test(p.bodyColor) ? p.bodyColor : '#111827';
+  const accentColor =
+    typeof p.accentColor === 'string' && HEX_COLOR_RE.test(p.accentColor) ? p.accentColor : '#168BFF';
+  const rimColor =
+    typeof p.rimColor === 'string' && HEX_COLOR_RE.test(p.rimColor) ? p.rimColor : '#D6E2F5';
+  const mode: MultiplayerMode = p.mode === 'race' ? 'race' : 'free_roam';
+  const eventId =
+    typeof p.eventId === 'string' && EVENT_ID_SET.has(p.eventId) ? p.eventId : null;
+
+  return {
+    id: p.id,
+    name: cleanName,
+    carId,
+    bodyColor,
+    accentColor,
+    rimColor,
+    x: clampFinite(p.x, -2000, 2000, 0),
+    y: clampFinite(p.y, -50, 500, 3),
+    z: clampFinite(p.z, -2000, 2000, -980),
+    yaw: clampFinite(p.yaw, -100, 100, 0),
+    speedKmh: clampFinite(p.speedKmh, 0, 600, 0),
+    steerAngle: clampFinite(p.steerAngle, -1.5, 1.5, 0),
+    isBraking: Boolean(p.isBraking),
+    nitroActive: Boolean(p.nitroActive),
+    isDrifting: Boolean(p.isDrifting),
+    inWorld: Boolean(p.inWorld),
+    mode,
+    eventId,
+    lap: Math.floor(clampFinite(p.lap, 1, 20, 1)),
+    checkpoint: Math.floor(clampFinite(p.checkpoint, 0, 100, 0)),
+    progress: clampFinite(p.progress, -2, 30, 0),
+    finished: Boolean(p.finished),
+    finishTimeSec: clampFinite(p.finishTimeSec, 0, 86400, 0),
+    lastSeenMs: Date.now(),
+  };
+}
+
+function sanitizeIncomingCmd(raw: unknown, localId: string): RaceCommandPayload | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const c = raw as Record<string, unknown>;
+  if (typeof c.senderId !== 'string' || !SAFE_ID_RE.test(c.senderId) || c.senderId === localId) {
+    return null;
+  }
+  if (c.type !== 'start_race' && c.type !== 'start_free_roam') return null;
+  if (typeof c.startAtEpoch !== 'number' || !Number.isFinite(c.startAtEpoch)) return null;
+
+  const eventId =
+    typeof c.eventId === 'string' && EVENT_ID_SET.has(c.eventId) ? c.eventId : undefined;
+  const biomeId =
+    typeof c.biomeId === 'string' && BIOME_ID_SET.has(c.biomeId)
+      ? (c.biomeId as BiomeId)
+      : undefined;
+
+  return {
+    type: c.type,
+    senderId: c.senderId,
+    eventId,
+    biomeId,
+    startAtEpoch: c.startAtEpoch,
+  };
+}
 
 export interface RaceCommandPayload {
   type: 'start_race' | 'start_free_roam';
@@ -307,17 +397,20 @@ class AstrixorMultiplayerClient {
     }
   }
 
-  private handleIncomingPose(pose: RemotePlayerPose, localId: string): void {
-    if (!pose || !pose.id || pose.id === localId) return;
+  private handleIncomingPose(rawPose: RemotePlayerPose, localId: string): void {
+    const pose = sanitizeIncomingPose(rawPose, localId);
+    if (!pose) return;
     const hadPeer = this.livePoses.has(pose.id);
-    this.livePoses.set(pose.id, { ...pose, lastSeenMs: Date.now() });
+    if (!hadPeer && this.livePoses.size >= MAX_ROOM_PEERS) return;
+    this.livePoses.set(pose.id, pose);
     if (!hadPeer) {
       this.pushSnapshotToStore();
     }
   }
 
-  private handleIncomingCmd(cmd: RaceCommandPayload, localId: string): void {
-    if (!cmd || cmd.senderId === localId) return;
+  private handleIncomingCmd(rawCmd: RaceCommandPayload, localId: string): void {
+    const cmd = sanitizeIncomingCmd(rawCmd, localId);
+    if (!cmd) return;
     // Ignore stale commands sent before joining
     if (cmd.startAtEpoch < this.joinedAtMs - 15000) return;
     const key = `${cmd.type}:${cmd.startAtEpoch}:${cmd.senderId}`;

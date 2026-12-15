@@ -1,0 +1,27 @@
+ASTRIXOR — "UNLEASH THE ROAD"
+Third-Party Software & Font Attribution Notice
+
+This project bundles and incorporates open-source software and SIL Open Font
+License 1.1 typography. Full package-level license details are documented in
+`docs/compliance/THIRD_PARTY_LICENSES.md` and `docs/compliance/sbom.cdx.json`.
+
+Key Runtime Components & Licenses:
+- React / React DOM (MIT) — Copyright (c) Meta Platforms, Inc. and affiliates.
+- Three.js (MIT) — Copyright (c) 2010-2024 three.js authors.
+- @react-three/fiber & @react-three/drei (MIT) — Copyright (c) Poimandres.
+- @react-three/rapier (MIT) — Copyright (c) Poimandres.
+- @dimforge/rapier3d-compat (Apache-2.0) — Copyright (c) Dimforge.
+- zustand (MIT) — Copyright (c) Paul Henschel.
+- lucide-react (ISC) — Copyright (c) Lucide Contributors.
+- trystero & @trystero-p2p/* (MIT) — Copyright (c) Daniel Mota & contributors.
+
+Locally Bundled Fonts (SIL Open Font License 1.1 - OFL-1.1):
+- Orbitron — Copyright 2018 The Orbitron Project Authors
+  (https://github.com/theleagueof/orbitron)
+- Rajdhani — Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com)
+- JetBrains Mono — Copyright 2020 The JetBrains Mono Project Authors
+  (https://github.com/JetBrains/JetBrainsMono)
+
+Project-level copyright/licensing terms for first-party ASTRIXOR source code
+remain unset (`UNVERIFIED` / default all-rights-reserved) until an explicit
+`LICENSE` file is added by the project owner.

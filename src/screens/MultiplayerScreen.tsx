@@ -582,6 +582,22 @@ export const MultiplayerScreen: React.FC = () => {
             </div>
           </div>
 
+          {/* P2P Privacy Disclosure */}
+          <div
+            data-testid="mp-privacy-notice"
+            className="glass-subtle"
+            style={{
+              padding: '10px 12px',
+              borderRadius: 8,
+              fontSize: '0.74rem',
+              lineHeight: 1.45,
+              color: '#93A4BE',
+              borderColor: 'rgba(22,139,255,0.28)',
+            }}
+          >
+            <strong style={{ color: '#F2F6FF' }}>ONLINE P2P NOTICE:</strong> Joining a room connects your browser to public Nostr WebSocket relays and peer-to-peer WebRTC connections, which share your network IP/ICE candidates, callsign, car choice, and driving pose with peers in the same room.
+          </div>
+
           {/* Launch Buttons */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <button
