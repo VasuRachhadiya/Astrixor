@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BiomeId } from '../types/game';
 
-export const WORLD_SIZE = 3200; // -1600 to +1600 (10.24 km^2 open world)
+export const WORLD_SIZE = 4000; // -2000 to +2000 (16 km^2 open world)
 export const WORLD_HALF = WORLD_SIZE / 2;
 export const ROAD_SAMPLE_COUNT = 240;
 export const MAIN_ROAD_WIDTH = 28; // True 6-lane highway width (3 lanes each direction + median)
@@ -28,60 +28,60 @@ export interface CityAvenue {
   getY: (coord: number) => number;
 }
 
-// Massive ~8.2 km 360-degree 6-lane highway loop spanning all 5 regions
+// Massive ~9.8 km 360-degree 6-lane highway loop spanning all 5 regions
 const CONTROL_POINTS: THREE.Vector3[] = [
-  // Metropolis North Expressway (strictly flat y = 1.6 across x in [-520..+520])
-  new THREE.Vector3(0, 1.6, -980),
-  new THREE.Vector3(260, 1.6, -980),
-  new THREE.Vector3(520, 1.6, -980),
-  new THREE.Vector3(740, 2.5, -860),
+  // Metropolis North Expressway (strictly flat y = 1.6 across x in [-640..+640])
+  new THREE.Vector3(0, 1.6, -1120),
+  new THREE.Vector3(320, 1.6, -1120),
+  new THREE.Vector3(640, 1.6, -1120),
+  new THREE.Vector3(880, 2.8, -960),
   // Silverpine Ridge Forest (NE)
-  new THREE.Vector3(960, 9.0, -620),
-  new THREE.Vector3(1120, 15.0, -300),
-  new THREE.Vector3(990, 10.0, -20),
+  new THREE.Vector3(1140, 10.0, -680),
+  new THREE.Vector3(1320, 16.0, -320),
+  new THREE.Vector3(1160, 10.5, 20),
   // Azurite Coastway & Vice Bay Viaduct (E & SE)
-  new THREE.Vector3(1180, 6.0, 250),
-  new THREE.Vector3(1220, 5.2, 560),
-  new THREE.Vector3(1020, 5.2, 880),
-  new THREE.Vector3(580, 5.8, 1080),
+  new THREE.Vector3(1360, 6.0, 320),
+  new THREE.Vector3(1400, 5.2, 700),
+  new THREE.Vector3(1160, 5.4, 1080),
+  new THREE.Vector3(660, 6.0, 1320),
   // Redrock Canyon Desert (S & SW)
-  new THREE.Vector3(0, 6.4, 1120),
-  new THREE.Vector3(-460, 7.5, 1070),
-  new THREE.Vector3(-860, 13.5, 860),
-  new THREE.Vector3(-1060, 20.0, 520),
+  new THREE.Vector3(0, 6.4, 1360),
+  new THREE.Vector3(-560, 8.0, 1280),
+  new THREE.Vector3(-1020, 14.5, 1020),
+  new THREE.Vector3(-1260, 22.0, 620),
   // Titan Pass Mountain Hairpins (W & NW)
-  new THREE.Vector3(-1180, 28.0, 220),
-  new THREE.Vector3(-880, 38.0, 30),
-  new THREE.Vector3(-1240, 48.0, -190),
-  new THREE.Vector3(-910, 40.0, -430),
-  new THREE.Vector3(-1140, 25.0, -680),
-  new THREE.Vector3(-820, 9.0, -880),
-  new THREE.Vector3(-520, 1.6, -980),
-  new THREE.Vector3(-260, 1.6, -980),
+  new THREE.Vector3(-1400, 30.0, 260),
+  new THREE.Vector3(-1040, 42.0, 30),
+  new THREE.Vector3(-1460, 52.0, -220),
+  new THREE.Vector3(-1080, 42.0, -500),
+  new THREE.Vector3(-1340, 26.0, -780),
+  new THREE.Vector3(-960, 9.5, -1000),
+  new THREE.Vector3(-640, 1.6, -1120),
+  new THREE.Vector3(-320, 1.6, -1120),
 ];
 
 export const MAIN_ROAD_CURVE = new THREE.CatmullRomCurve3(CONTROL_POINTS, true, 'catmullrom', 0.45);
 
 export function getExpresswayY(z: number): number {
-  if (z <= -240) return 1.6;
-  const t = Math.max(0, Math.min(1, (z - -240) / (1120 - -240)));
+  if (z <= -220) return 1.6;
+  const t = Math.max(0, Math.min(1, (z - -220) / (1360 - -220)));
   const smooth = t * t * (3 - 2 * t);
   return 1.6 + smooth * 4.8;
 }
 
 export function isInsideCityDatum(x: number, z: number): boolean {
-  return x >= -660 && x <= 660 && z >= -1040 && z <= -210;
+  return x >= -800 && x <= 800 && z >= -1200 && z <= -180;
 }
 
-// 4x4 Big City 6-Lane Boulevard Grid + South Desert Expressway
+// 5x4 Expanded Big City 6-Lane Boulevard Grid + South Desert Expressway
 export const CITY_AVENUES: CityAvenue[] = [
   // North-South Avenues
   {
     id: 'ave-westside',
     axis: 'x',
-    fixedCoord: -520,
-    start: -980,
-    end: -240,
+    fixedCoord: -640,
+    start: -1120,
+    end: -220,
     width: CITY_STREET_WIDTH,
     inCity: true,
     getY: () => 1.6,
@@ -89,9 +89,19 @@ export const CITY_AVENUES: CityAvenue[] = [
   {
     id: 'ave-financial',
     axis: 'x',
-    fixedCoord: -180,
-    start: -980,
-    end: -240,
+    fixedCoord: -320,
+    start: -1120,
+    end: -220,
+    width: CITY_STREET_WIDTH,
+    inCity: true,
+    getY: () => 1.6,
+  },
+  {
+    id: 'ave-central-north',
+    axis: 'x',
+    fixedCoord: 0,
+    start: -1120,
+    end: -220,
     width: CITY_STREET_WIDTH,
     inCity: true,
     getY: () => 1.6,
@@ -99,9 +109,9 @@ export const CITY_AVENUES: CityAvenue[] = [
   {
     id: 'ave-tech',
     axis: 'x',
-    fixedCoord: 180,
-    start: -980,
-    end: -240,
+    fixedCoord: 320,
+    start: -1120,
+    end: -220,
     width: CITY_STREET_WIDTH,
     inCity: true,
     getY: () => 1.6,
@@ -109,9 +119,9 @@ export const CITY_AVENUES: CityAvenue[] = [
   {
     id: 'ave-harbor',
     axis: 'x',
-    fixedCoord: 520,
-    start: -980,
-    end: -240,
+    fixedCoord: 640,
+    start: -1120,
+    end: -220,
     width: CITY_STREET_WIDTH,
     inCity: true,
     getY: () => 1.6,
@@ -121,8 +131,8 @@ export const CITY_AVENUES: CityAvenue[] = [
     id: 'central-expressway',
     axis: 'x',
     fixedCoord: 0,
-    start: -240,
-    end: 1120,
+    start: -220,
+    end: 1360,
     width: CITY_STREET_WIDTH,
     inCity: false,
     getY: (z) => getExpresswayY(z),
@@ -131,9 +141,9 @@ export const CITY_AVENUES: CityAvenue[] = [
   {
     id: 'blvd-downtown-north',
     axis: 'z',
-    fixedCoord: -740,
-    start: -680,
-    end: 680,
+    fixedCoord: -820,
+    start: -780,
+    end: 780,
     width: CITY_STREET_WIDTH,
     inCity: true,
     getY: () => 1.6,
@@ -141,9 +151,9 @@ export const CITY_AVENUES: CityAvenue[] = [
   {
     id: 'blvd-midtown',
     axis: 'z',
-    fixedCoord: -490,
-    start: -680,
-    end: 680,
+    fixedCoord: -520,
+    start: -780,
+    end: 780,
     width: CITY_STREET_WIDTH,
     inCity: true,
     getY: () => 1.6,
@@ -151,9 +161,9 @@ export const CITY_AVENUES: CityAvenue[] = [
   {
     id: 'blvd-bayfront',
     axis: 'z',
-    fixedCoord: -240,
-    start: -660,
-    end: 680,
+    fixedCoord: -220,
+    start: -780,
+    end: 780,
     width: CITY_STREET_WIDTH,
     inCity: true,
     getY: () => 1.6,
@@ -161,32 +171,35 @@ export const CITY_AVENUES: CityAvenue[] = [
 ];
 
 export const CITY_INTERSECTIONS: Array<[number, number]> = [
-  [-520, -980],
-  [-180, -980],
-  [180, -980],
-  [520, -980],
-  [-520, -740],
-  [-180, -740],
-  [180, -740],
-  [520, -740],
-  [-520, -490],
-  [-180, -490],
-  [180, -490],
-  [520, -490],
-  [-520, -240],
-  [-180, -240],
-  [0, -240],
-  [180, -240],
-  [520, -240],
+  [-640, -1120],
+  [-320, -1120],
+  [0, -1120],
+  [320, -1120],
+  [640, -1120],
+  [-640, -820],
+  [-320, -820],
+  [0, -820],
+  [320, -820],
+  [640, -820],
+  [-640, -520],
+  [-320, -520],
+  [0, -520],
+  [320, -520],
+  [640, -520],
+  [-640, -220],
+  [-320, -220],
+  [0, -220],
+  [320, -220],
+  [640, -220],
 ];
 
 export function getBiomeAt(x: number, z: number): BiomeId {
-  if (z < -180 && x > -760 && x < 760) return 'city';
-  if (x >= 460 && z < 100 && z >= -820) return 'forest';
-  if (x >= 460 && z >= 100) return 'coast';
-  if (z >= 460 && x < 460) return 'desert';
-  if (x <= -540 && z < 540) return 'mountain';
-  if (z < -140) return 'city';
+  if (z < -160 && x > -840 && x < 840) return 'city';
+  if (x >= 520 && z < 120 && z >= -980) return 'forest';
+  if (x >= 520 && z >= 120) return 'coast';
+  if (z >= 520 && x < 520) return 'desert';
+  if (x <= -600 && z < 600) return 'mountain';
+  if (z < -120) return 'city';
   return x >= 0 ? 'forest' : 'desert';
 }
 
@@ -229,8 +242,8 @@ export function getRawBiomeHeight(x: number, z: number): number {
   const biome = getBiomeAt(x, z);
 
   // Ocean basin on far east coast
-  if (x > 1250) {
-    const oceanDrop = smoothstep(1250, 1380, x);
+  if (x > 1440) {
+    const oceanDrop = smoothstep(1440, 1600, x);
     return 1.2 - oceanDrop * 10.5;
   }
 
@@ -357,20 +370,21 @@ export function getNearestRoadInfo(x: number, z: number): RoadProximity {
 
 export function getTerrainHeight(x: number, z: number): number {
   if (isInsideCityDatum(x, z)) {
-    return 1.56;
+    return 1.48;
   }
 
   const raw = getRawBiomeHeight(x, z);
   const info = getNearestRoadInfo(x, z);
-  const flatRadius = info.halfWidth + 9.0;
-  const blendRadius = info.halfWidth + 40.0;
+  // Wide recessed roadbed buffer (+26m) prevents coarse terrain triangles from ever poking through road surfaces
+  const flatRadius = info.halfWidth + 26.0;
+  const blendRadius = info.halfWidth + 68.0;
 
   if (info.dist <= flatRadius) {
-    return info.roadY - 0.55;
+    return info.roadY - 1.35;
   }
   if (info.dist < blendRadius) {
     const t = smoothstep(flatRadius, blendRadius, info.dist);
-    return (info.roadY - 0.55) * (1 - t) + raw * t;
+    return (info.roadY - 1.35) * (1 - t) + raw * t;
   }
   return raw;
 }

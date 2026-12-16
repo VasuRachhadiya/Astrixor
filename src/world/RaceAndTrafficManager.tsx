@@ -78,50 +78,86 @@ function buildCityCornerLoop(corners: Array<[number, number]>, y = 1.62): THREE.
 }
 
 const CITY_TRAFFIC_CURVES: THREE.CatmullRomCurve3[] = [
-  // Loop 0: Inner Financial & Tech District (-180..+180 x -980..-490)
+  // Loop 0: Inner Financial & Central Hub (-320..+320 x -1120..-520)
   buildCityCornerLoop([
-    [-180, -980],
-    [180, -980],
-    [180, -490],
-    [-180, -490],
+    [-320, -1120],
+    [320, -1120],
+    [320, -520],
+    [-320, -520],
   ]),
-  // Loop 1: Grand Downtown Outer Perimeter (-520..+520 x -980..-240)
+  // Loop 1: Grand 5x4 Downtown Outer Perimeter (-640..+640 x -1120..-220)
   buildCityCornerLoop([
-    [-520, -980],
-    [520, -980],
-    [520, -240],
-    [-520, -240],
+    [-640, -1120],
+    [640, -1120],
+    [640, -220],
+    [-640, -220],
   ]),
-  // Loop 2: Midtown North & Bayfront Loop (-520..+520 x -740..-240)
+  // Loop 2: Midtown North & Bayfront Loop (-640..+640 x -820..-220)
   buildCityCornerLoop([
-    [-520, -740],
-    [520, -740],
-    [520, -240],
-    [-520, -240],
+    [-640, -820],
+    [640, -820],
+    [640, -220],
+    [-640, -220],
   ]),
-  // Loop 3: Midtown Cross-Block Loop (-180..+520 x -740..-490)
+  // Loop 3: East Tech & Harbor Loop (0..+640 x -820..-520)
   buildCityCornerLoop([
-    [-180, -740],
-    [520, -740],
-    [520, -490],
-    [-180, -490],
+    [0, -820],
+    [640, -820],
+    [640, -520],
+    [0, -520],
   ]),
   // Loop 4: South Observatory & Desert Connector (along x=0 & Bayfront/South Highway)
   new THREE.CatmullRomCurve3(
     [
-      new THREE.Vector3(0, getExpresswayY(-240), -240),
-      new THREE.Vector3(0, getExpresswayY(200), 200),
-      new THREE.Vector3(0, getExpresswayY(700), 700),
-      new THREE.Vector3(0, getExpresswayY(1100), 1100),
-      new THREE.Vector3(420, 6.0, 1080),
-      new THREE.Vector3(520, 1.6, -240),
-      new THREE.Vector3(180, 1.6, -240),
+      new THREE.Vector3(0, getExpresswayY(-220), -220),
+      new THREE.Vector3(0, getExpresswayY(260), 260),
+      new THREE.Vector3(0, getExpresswayY(820), 820),
+      new THREE.Vector3(0, getExpresswayY(1340), 1340),
+      new THREE.Vector3(480, 6.2, 1300),
+      new THREE.Vector3(640, 1.6, -220),
+      new THREE.Vector3(320, 1.6, -220),
     ],
     true,
     'catmullrom',
     0.2
   ),
 ];
+
+const TrafficCarMesh: React.FC<{ bodyColor: string; accentColor: string; headlightsOn: boolean }> =
+  React.memo(({ bodyColor, accentColor, headlightsOn }) => (
+    <group>
+      {/* Low-draw-call aerodynamic chassis */}
+      <mesh position={[0, 0.56, 0]}>
+        <boxGeometry args={[1.82, 0.54, 4.15]} />
+        <meshStandardMaterial color={bodyColor} metalness={0.55} roughness={0.32} />
+      </mesh>
+      {/* Sleek tinted cabin */}
+      <mesh position={[0, 0.98, -0.18]}>
+        <boxGeometry args={[1.48, 0.42, 2.05]} />
+        <meshStandardMaterial color="#0F172A" metalness={0.7} roughness={0.18} />
+      </mesh>
+      {/* Axle/wheel silhouettes */}
+      <mesh position={[0, 0.34, 1.32]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.34, 0.34, 1.94, 12]} />
+        <meshStandardMaterial color="#111827" roughness={0.85} />
+      </mesh>
+      <mesh position={[0, 0.34, -1.32]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.34, 0.34, 1.94, 12]} />
+        <meshStandardMaterial color="#111827" roughness={0.85} />
+      </mesh>
+      {/* Tail/head accent bar */}
+      <mesh position={[0, 0.62, -2.09]}>
+        <boxGeometry args={[1.5, 0.1, 0.04]} />
+        <meshStandardMaterial color="#EF4444" emissive="#EF4444" emissiveIntensity={1.4} />
+      </mesh>
+      {headlightsOn && (
+        <mesh position={[0, 0.56, 2.09]}>
+          <boxGeometry args={[1.45, 0.1, 0.04]} />
+          <meshStandardMaterial color={accentColor} emissive="#E0F2FE" emissiveIntensity={1.8} />
+        </mesh>
+      )}
+    </group>
+  ));
 
 const RACER_COLORS = [
   { body: '#DC2626', accent: '#FBBF24' },
@@ -144,19 +180,19 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
 
   const curveLen = useMemo(() => MAIN_ROAD_CURVE.getLength(), []);
 
-  // Create AI Traffic agents: 10 on outer 8.2km highway + 18 busy vehicles cruising city avenues
+  // Create AI Traffic agents: 6 on outer 9.8km highway + 12 cruising Downtown 5x4 avenues
   const trafficAgents = useMemo<TrafficAgent[]>(() => {
     const list: TrafficAgent[] = [];
-    const loopCount = 10;
+    const loopCount = 6;
     for (let i = 0; i < loopCount; i++) {
       const dir = i % 2 === 0 ? 1 : -1;
-      const lane = (i % 4 < 2 ? 4.2 : 8.2);
+      const lane = i % 2 === 0 ? 4.2 : 8.2;
       list.push({
         id: `traffic-loop-${i}`,
         curve: MAIN_ROAD_CURVE,
         curveLen,
         t: ((i / loopCount) + 0.04) % 1,
-        speedMs: (22 + (i % 3) * 4) * dir,
+        speedMs: (24 + (i % 3) * 4) * dir,
         laneOffset: lane,
         bodyColor: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length],
         accentColor: '#94A3B8',
@@ -165,7 +201,7 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
       });
     }
 
-    const cityCount = 18;
+    const cityCount = 12;
     for (let i = 0; i < cityCount; i++) {
       const curve = CITY_TRAFFIC_CURVES[i % CITY_TRAFFIC_CURVES.length];
       const dir = i % 2 === 0 ? 1 : -1;
@@ -481,14 +517,10 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
             colliders={false}
           >
             <CuboidCollider args={[0.92, 0.45, 2.1]} position={[0, 0.6, 0]} />
-            <CarModel
-              spec={CARS[agent.carSpecIndex]}
+            <TrafficCarMesh
               bodyColor={agent.bodyColor}
               accentColor={agent.accentColor}
-              rimColor="#CBD5E1"
               headlightsOn={settings.weather === 'night' || settings.weather === 'rain'}
-              simplified
-              driveVisualsRef={{ current: agent.visuals }}
             />
           </RigidBody>
         ))}

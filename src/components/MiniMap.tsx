@@ -65,10 +65,10 @@ export const MiniMap: React.FC = () => {
       };
 
       // Ocean tint on East coast
-      const [o1x, o1y] = project(1240, -1800);
-      const [o2x, o2y] = project(1240, 1800);
-      const [o3x, o3y] = project(2400, 1800);
-      const [o4x, o4y] = project(2400, -1800);
+      const [o1x, o1y] = project(1440, -2200);
+      const [o2x, o2y] = project(1440, 2200);
+      const [o3x, o3y] = project(2800, 2200);
+      const [o4x, o4y] = project(2800, -2200);
       ctx.beginPath();
       ctx.moveTo(o1x, o1y);
       ctx.lineTo(o2x, o2y);

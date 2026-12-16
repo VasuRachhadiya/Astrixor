@@ -118,7 +118,7 @@ const INITIAL_TELEMETRY: LiveTelemetry = {
   steerAngle: 0,
   throttle: 0,
   brake: 0,
-  position: [0, 3, -980],
+  position: [0, 3, -1120],
   heading: Math.PI / 2,
   raceStatus: 'idle',
   countdownValue: 3,

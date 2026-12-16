@@ -52,6 +52,7 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
 }) => {
   const rbRef = useRef<RapierRigidBody>(null);
   const carVisualGroupRef = useRef<THREE.Group>(null);
+  const bodySuspensionRef = useRef<THREE.Group>(null);
   const headlightTarget = useMemo(() => new THREE.Object3D(), []);
   const spotlightRef = useRef<THREE.SpotLight>(null);
 
@@ -673,6 +674,29 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
     s.wheelSpin += (s.vForward * dt) / 0.35;
     driveVisualsRef.current.wheelSpin = s.wheelSpin;
 
+    // Realistic chassis weight transfer: dive on brake, squat on throttle, lean into turns
+    if (bodySuspensionRef.current) {
+      const targetPitch =
+        s.rawBrake > 0 && s.speedKmh > 8
+          ? 0.026
+          : s.rawThrottle > 0
+            ? -(s.wantNitro ? 0.024 : 0.014)
+            : 0;
+      const speedNorm = Math.min(1, s.speedKmh / 140);
+      const targetRoll = -s.steerSmoothed * speedNorm * 0.055;
+      const suspAlpha = 1 - Math.exp(-10 * dt);
+      bodySuspensionRef.current.rotation.x = THREE.MathUtils.lerp(
+        bodySuspensionRef.current.rotation.x,
+        targetPitch,
+        suspAlpha
+      );
+      bodySuspensionRef.current.rotation.z = THREE.MathUtils.lerp(
+        bodySuspensionRef.current.rotation.z,
+        targetRoll,
+        suspAlpha
+      );
+    }
+
     // Audio update
     soundEngine.update({
       active: true,
@@ -883,14 +907,21 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
             />
           )}
 
-          <CarModel
-            spec={carSpec}
-            bodyColor={custom.bodyColor}
-            accentColor={custom.accentColor}
-            rimColor={custom.rimColor}
-            headlightsOn={isHeadlights}
-            driveVisualsRef={driveVisualsRef}
-          />
+          <group ref={bodySuspensionRef}>
+            <CarModel
+              spec={carSpec}
+              bodyColor={custom.bodyColor}
+              accentColor={custom.accentColor}
+              rimColor={custom.rimColor}
+              headlightsOn={isHeadlights}
+              driveVisualsRef={driveVisualsRef}
+            />
+          </group>
+          {/* Fast soft contact shadow under chassis (zero shadow-map GPU overhead) */}
+          <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[2.5, 4.9]} />
+            <meshBasicMaterial color="#05080F" transparent opacity={0.45} depthWrite={false} />
+          </mesh>
         </group>
       </RigidBody>
     </>
