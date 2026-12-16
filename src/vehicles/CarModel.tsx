@@ -322,62 +322,51 @@ export const CarModel: React.FC<CarModelProps> = ({
 
   return (
     <group position={[0, rideLift, 0]}>
-      {/* Main Sculpted Clearcoat Body */}
-      <mesh geometry={geos.mainBodyGeo} castShadow receiveShadow>
-        <meshPhysicalMaterial
+      {/* Main Sculpted Gloss Body (Standard PBR for 3x faster fragment shading) */}
+      <mesh geometry={geos.mainBodyGeo}>
+        <meshStandardMaterial
           color={bodyColor}
-          metalness={0.72}
-          roughness={0.2}
-          clearcoat={1.0}
-          clearcoatRoughness={0.07}
-          envMapIntensity={1.5}
+          metalness={0.82}
+          roughness={0.18}
+          envMapIntensity={1.4}
         />
       </mesh>
 
       {/* Left & Right Flared Sculpted Wheel-Arch Fenders */}
-      <mesh geometry={geos.fenderGeo} position={[fenderX, 0, 0]} castShadow receiveShadow>
-        <meshPhysicalMaterial
+      <mesh geometry={geos.fenderGeo} position={[fenderX, 0, 0]}>
+        <meshStandardMaterial
           color={bodyColor}
-          metalness={0.72}
-          roughness={0.2}
-          clearcoat={1.0}
-          clearcoatRoughness={0.07}
-          envMapIntensity={1.5}
+          metalness={0.82}
+          roughness={0.18}
+          envMapIntensity={1.4}
         />
       </mesh>
-      <mesh geometry={geos.fenderGeo} position={[-fenderX, 0, 0]} castShadow receiveShadow>
-        <meshPhysicalMaterial
+      <mesh geometry={geos.fenderGeo} position={[-fenderX, 0, 0]}>
+        <meshStandardMaterial
           color={bodyColor}
-          metalness={0.72}
-          roughness={0.2}
-          clearcoat={1.0}
-          clearcoatRoughness={0.07}
-          envMapIntensity={1.5}
+          metalness={0.82}
+          roughness={0.18}
+          envMapIntensity={1.4}
         />
       </mesh>
 
       {/* Curved Panoramic Glass Canopy */}
-      <mesh geometry={geos.cabinGeo} castShadow>
-        <meshPhysicalMaterial
+      <mesh geometry={geos.cabinGeo}>
+        <meshStandardMaterial
           color="#090F1A"
-          metalness={0.2}
-          roughness={0.05}
-          clearcoat={1.0}
-          clearcoatRoughness={0.03}
-          reflectivity={1.0}
-          envMapIntensity={1.8}
+          metalness={0.92}
+          roughness={0.08}
+          envMapIntensity={1.6}
         />
       </mesh>
 
       {/* Painted Roof Cap */}
-      <mesh geometry={geos.roofGeo} castShadow>
-        <meshPhysicalMaterial
+      <mesh geometry={geos.roofGeo}>
+        <meshStandardMaterial
           color={bodyColor}
-          metalness={0.75}
-          roughness={0.18}
-          clearcoat={1.0}
-          clearcoatRoughness={0.06}
-          envMapIntensity={1.5}
+          metalness={0.84}
+          roughness={0.16}
+          envMapIntensity={1.4}
         />
       </mesh>
 

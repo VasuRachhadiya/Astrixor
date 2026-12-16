@@ -365,9 +365,10 @@ export const CITY_BUILDINGS_DATA: CityBuildingData[] = (() => {
 
 export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
   const waterRef = useRef<THREE.Mesh>(null);
-  const segs = quality === 'low' ? 96 : 128;
+  const segs = quality === 'low' ? 68 : 88;
 
   const bldMeshRef = useRef<THREE.InstancedMesh>(null);
+  const bldSetbackRef = useRef<THREE.InstancedMesh>(null);
   const bldCrownMeshRef = useRef<THREE.InstancedMesh>(null);
   const bldBaseMeshRef = useRef<THREE.InstancedMesh>(null);
   const pineTrunkRef = useRef<THREE.InstancedMesh>(null);
@@ -427,7 +428,7 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
 
   // 2. Smooth 360° 6-Lane Main Highway Loop
   const mainRoadGeometry = useMemo(() => {
-    const steps = 720;
+    const steps = 360;
     const halfW = MAIN_ROAD_WIDTH * 0.5;
     const positions: number[] = [];
     const uvs: number[] = [];
@@ -606,10 +607,15 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
       }
     }
 
-    return { pines, palms, rocks, guardrails, streetLamps };
+    const nearPines = pines.filter((t) => getNearestRoadInfo(t.x, t.z).dist < 52);
+    const nearPalms = palms.filter((p) => getNearestRoadInfo(p.x, p.z).dist < 52);
+    const nearRocks = rocks.filter((r) => getNearestRoadInfo(r.x, r.z).dist < 62);
+
+    return { pines, palms, rocks, nearPines, nearPalms, nearRocks, guardrails, streetLamps };
   }, []);
 
   const accentBuildings = useMemo(() => CITY_BUILDINGS_DATA.filter((b) => b.accent), []);
+  const tallBuildings = useMemo(() => CITY_BUILDINGS_DATA.filter((b) => b.h > 85), []);
 
   useEffect(() => {
     const dummy = new THREE.Object3D();
@@ -634,6 +640,20 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
       if (bldMeshRef.current.instanceColor) bldMeshRef.current.instanceColor.needsUpdate = true;
       bldBaseMeshRef.current.instanceMatrix.needsUpdate = true;
       if (bldBaseMeshRef.current.instanceColor) bldBaseMeshRef.current.instanceColor.needsUpdate = true;
+    }
+
+    if (bldSetbackRef.current) {
+      tallBuildings.forEach((b, i) => {
+        const tierH = b.h * 0.24;
+        dummy.position.set(b.x, b.y + b.h + tierH * 0.5, b.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(b.w * 0.62, tierH, b.d * 0.62);
+        dummy.updateMatrix();
+        bldSetbackRef.current!.setMatrixAt(i, dummy.matrix);
+        bldSetbackRef.current!.setColorAt(i, color.set(b.tone));
+      });
+      bldSetbackRef.current.instanceMatrix.needsUpdate = true;
+      if (bldSetbackRef.current.instanceColor) bldSetbackRef.current.instanceColor.needsUpdate = true;
     }
 
     if (bldCrownMeshRef.current) {
@@ -731,7 +751,7 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
       lampPoleRef.current.instanceMatrix.needsUpdate = true;
       lampHeadRef.current.instanceMatrix.needsUpdate = true;
     }
-  }, [accentBuildings, worldObjects]);
+  }, [accentBuildings, tallBuildings, worldObjects]);
 
   useFrame(({ clock }) => {
     if (waterRef.current) {
@@ -897,33 +917,27 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
             position={[b.x, b.y + b.h * 0.5, b.z]}
           />
         ))}
-        {worldObjects.pines
-          .filter((t) => getNearestRoadInfo(t.x, t.z).dist < 95)
-          .map((t, i) => (
-            <CylinderCollider
-              key={`tc-${i}`}
-              args={[2.2 * t.scale, 0.55 * t.scale]}
-              position={[t.x, t.y + 2.2 * t.scale, t.z]}
-            />
-          ))}
-        {worldObjects.palms
-          .filter((p) => getNearestRoadInfo(p.x, p.z).dist < 95)
-          .map((p, i) => (
-            <CylinderCollider
-              key={`pc-${i}`}
-              args={[2.8 * p.scale, 0.45 * p.scale]}
-              position={[p.x, p.y + 2.8 * p.scale, p.z]}
-            />
-          ))}
-        {worldObjects.rocks
-          .filter((r) => getNearestRoadInfo(r.x, r.z).dist < 110)
-          .map((r, i) => (
-            <CuboidCollider
-              key={`rc-${i}`}
-              args={[r.sx * 0.65, r.sy * 0.65, r.sz * 0.65]}
-              position={[r.x, r.y + r.sy * 0.25, r.z]}
-            />
-          ))}
+        {worldObjects.nearPines.map((t, i) => (
+          <CylinderCollider
+            key={`tc-${i}`}
+            args={[2.2 * t.scale, 0.55 * t.scale]}
+            position={[t.x, t.y + 2.2 * t.scale, t.z]}
+          />
+        ))}
+        {worldObjects.nearPalms.map((p, i) => (
+          <CylinderCollider
+            key={`pc-${i}`}
+            args={[2.8 * p.scale, 0.45 * p.scale]}
+            position={[p.x, p.y + 2.8 * p.scale, p.z]}
+          />
+        ))}
+        {worldObjects.nearRocks.map((r, i) => (
+          <CuboidCollider
+            key={`rc-${i}`}
+            args={[r.sx * 0.65, r.sy * 0.65, r.sz * 0.65]}
+            position={[r.x, r.y + r.sy * 0.25, r.z]}
+          />
+        ))}
         {worldObjects.guardrails.map((g, i) => (
           <CuboidCollider
             key={`grc-${i}`}
@@ -987,6 +1001,23 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
       >
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial roughness={0.55} metalness={0.25} />
+      </instancedMesh>
+
+      {/* Stepped Upper Tower Tiers on Tall Landmarks */}
+      <instancedMesh
+        ref={bldSetbackRef}
+        args={[undefined, undefined, tallBuildings.length]}
+        frustumCulled={false}
+      >
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial
+          map={facadeTextures.map}
+          emissiveMap={facadeTextures.emissiveMap}
+          emissive="#FFFFFF"
+          emissiveIntensity={isNight ? 1.15 : 0.35}
+          metalness={0.45}
+          roughness={0.26}
+        />
       </instancedMesh>
 
       <instancedMesh

@@ -814,9 +814,9 @@ export const PlayerCar: React.FC<PlayerCarProps> = ({
       smokeMeshRef.current.instanceMatrix.needsUpdate = true;
     }
 
-    // Push telemetry cleanly at ~12.5 Hz so UI never causes React frame lag
+    // Push telemetry cleanly at 10 Hz so UI never causes React frame lag
     s.telemetryTimer += dt;
-    if (s.telemetryTimer >= 0.08) {
+    if (s.telemetryTimer >= 0.1) {
       s.telemetryTimer = 0;
       useGameStore.getState().setTelemetry({
         speedKmh: Math.round(s.speedKmh),

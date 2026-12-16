@@ -101,8 +101,8 @@ export const Atmosphere: React.FC<AtmosphereProps> = ({
       <color attach="background" args={[config.bg]} />
       <fog attach="fog" args={[config.fogColor, config.fogNear, config.fogFar]} />
 
-      {/* Local Procedural Sky/Horizon Reflections for Realistic Car Clearcoat */}
-      <Environment resolution={128} frames={1}>
+      {/* Local Procedural Sky/Horizon Reflections (64px for zero-lag IBL) */}
+      <Environment resolution={64} frames={1}>
         <Lightformer
           form="rect"
           intensity={weather === 'night' ? 1.4 : 2.6}
@@ -128,7 +128,7 @@ export const Atmosphere: React.FC<AtmosphereProps> = ({
         <Sky sunPosition={config.sunPos} turbidity={9} rayleigh={3.2} mieCoefficient={0.012} />
       )}
       {weather === 'night' && (
-        <Stars radius={320} depth={80} count={2500} factor={4} saturation={0.2} fade />
+        <Stars radius={320} depth={80} count={1100} factor={4} saturation={0.2} fade />
       )}
 
       <ambientLight intensity={config.ambient} color="#D8E6FF" />
@@ -139,15 +139,6 @@ export const Atmosphere: React.FC<AtmosphereProps> = ({
         position={config.sunPos}
         intensity={config.sunIntensity}
         color={config.sunColor}
-        castShadow={quality === 'high'}
-        shadow-mapSize-width={1024}
-        shadow-mapSize-height={1024}
-        shadow-camera-near={10}
-        shadow-camera-far={650}
-        shadow-camera-left={-220}
-        shadow-camera-right={220}
-        shadow-camera-top={220}
-        shadow-camera-bottom={-220}
       />
 
       {weather === 'rain' && (
