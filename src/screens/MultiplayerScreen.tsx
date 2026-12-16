@@ -70,6 +70,16 @@ export const MultiplayerScreen: React.FC = () => {
     handleJoinRoom(randomCode);
   };
 
+  const handleQuickConnectPublic = (qr: (typeof QUICK_ROOMS)[number]) => {
+    setRoomInput(qr.code);
+    multiplayerClient.join(qr.code, qr.mode, mp.eventId, qr.biome);
+    if (qr.mode === 'race') {
+      startMultiplayerRace(mp.eventId);
+    } else {
+      startMultiplayerFreeRoam(qr.biome);
+    }
+  };
+
   const handleCopyInvite = async () => {
     const url = `${window.location.origin}?room=${encodeURIComponent(mp.roomCode)}&mode=${encodeURIComponent(
       mp.mode
@@ -398,22 +408,28 @@ export const MultiplayerScreen: React.FC = () => {
               STEP 03 · ROOM & PEERS (WEBRTC P2P + LOCAL SYNC)
             </div>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginTop: 10 }}>
               {QUICK_ROOMS.map((qr) => (
                 <button
                   key={qr.code}
                   data-testid={`mp-quick-${qr.code}`}
                   className={mp.roomCode === qr.code ? 'btn-primary' : 'btn-secondary'}
-                  onClick={() => handleJoinRoom(qr.code, qr.mode, qr.biome)}
+                  onClick={() => handleQuickConnectPublic(qr)}
                   style={{
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                    fontSize: '0.72rem',
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    fontSize: '0.76rem',
                     fontWeight: 700,
-                    letterSpacing: '0.08em',
+                    textAlign: 'left',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 2,
                   }}
                 >
-                  {qr.label}
+                  <span>{qr.label}</span>
+                  <span style={{ fontSize: '0.68rem', opacity: 0.85, fontWeight: 500 }}>
+                    1-Click Join &amp; Drive →
+                  </span>
                 </button>
               ))}
             </div>
@@ -540,7 +556,19 @@ export const MultiplayerScreen: React.FC = () => {
                   Waiting for friends in room <strong>{mp.roomCode}</strong>. You can launch now — others join seamlessly!
                 </div>
               ) : (
-                peerList.map((peer) => {
+                <>
+                  {peerList.some((p) => p.inWorld) && (
+                    <button
+                      data-testid="mp-dropin-live"
+                      className="hero-cta-online"
+                      onClick={() => handleLaunchSession(false)}
+                      style={{ padding: '10px 14px', borderRadius: 10, fontSize: '0.8rem', justifyContent: 'space-between' }}
+                    >
+                      <span>⚡ LIVE DRIVERS IN WORLD RIGHT NOW</span>
+                      <span style={{ fontWeight: 800 }}>DROP IN →</span>
+                    </button>
+                  )}
+                  {peerList.map((peer) => {
                   const pCar = CARS.find((c) => c.id === peer.carId)?.name ?? 'ASTRIXOR CAR';
                   return (
                     <div
@@ -577,7 +605,8 @@ export const MultiplayerScreen: React.FC = () => {
                       </span>
                     </div>
                   );
-                })
+                })}
+                </>
               )}
             </div>
           </div>

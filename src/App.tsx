@@ -11,6 +11,7 @@ import { GameCanvas } from './world/GameCanvas';
 import { GameHUD } from './components/GameHUD';
 import { PauseMenu } from './components/PauseMenu';
 import { TouchControls } from './components/TouchControls';
+import { LandscapeGuard } from './components/LandscapeGuard';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -80,6 +81,7 @@ export function App() {
           <GameHUD />
           <TouchControls />
           <PauseMenu />
+          <LandscapeGuard />
         </>
       )}
     </SceneErrorBoundary>

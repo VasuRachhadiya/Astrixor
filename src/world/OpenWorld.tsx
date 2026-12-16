@@ -93,39 +93,77 @@ function createSixLaneRoadTexture(isNightOrRain: boolean): THREE.CanvasTexture {
 }
 
 /**
- * Clean 6-lane intersection pad with 4-way stop bars and zebra crosswalks.
+ * Clean junction asphalt pad covering center lane lines cleanly (matching road asphalt tone).
  */
-function createCrosswalkTexture(): THREE.CanvasTexture {
+function createJunctionBoxTexture(isNightOrRain: boolean): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#292E39';
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillStyle = isNightOrRain ? '#1B202A' : '#292E39';
+  ctx.fillRect(0, 0, 256, 256);
 
-  for (let i = 0; i < 4000; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const v = 30 + Math.floor(Math.random() * 30);
+  for (let i = 0; i < 2200; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const v = 28 + Math.floor(Math.random() * 28);
     ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // White crosswalk zebra bars & stop lines on all 4 sides
-  ctx.fillStyle = '#E8EEF8';
-  for (let p = 56; p <= 440; p += 32) {
-    ctx.fillRect(p, 14, 16, 40);
-    ctx.fillRect(p, 458, 16, 40);
-    ctx.fillRect(14, p, 40, 16);
-    ctx.fillRect(458, p, 40, 16);
+  // Subtle corner turning guide arcs for 6-lane intersection
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.25)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([10, 12]);
+  const r = 44;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 0.5); ctx.stroke();
+  ctx.beginPath(); ctx.arc(256, 0, r, Math.PI * 0.5, Math.PI); ctx.stroke();
+  ctx.beginPath(); ctx.arc(256, 256, r, Math.PI, Math.PI * 1.5); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 256, r, Math.PI * 1.5, Math.PI * 2); ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Crisp dedicated zebra crossing band (runs across all 6 lanes, strictly inside curbs)
+ * with directional solid stop line on the right-hand approaching lanes.
+ */
+function createZebraStripTexture(isNightOrRain: boolean): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = isNightOrRain ? '#1B202A' : '#292E39';
+  ctx.fillRect(0, 0, 512, 128);
+
+  for (let i = 0; i < 1600; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 128;
+    const v = 28 + Math.floor(Math.random() * 28);
+    ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+    ctx.fillRect(x, y, 2, 2);
   }
 
-  // Stop lines
-  ctx.fillRect(52, 62, 194, 6);
-  ctx.fillRect(266, 444, 194, 6);
-  ctx.fillRect(62, 266, 6, 194);
-  ctx.fillRect(444, 52, 6, 194);
+  // Crisp parallel zebra bars across road width (11 uniform bars inside asphalt)
+  ctx.fillStyle = '#F1F5F9';
+  const barCount = 11;
+  const marginX = 20;
+  const usableW = 512 - marginX * 2;
+  const step = usableW / barCount;
+  const barW = step * 0.52;
+  for (let i = 0; i < barCount; i++) {
+    const bx = marginX + i * step + (step - barW) * 0.5;
+    ctx.fillRect(bx, 18, barW, 68);
+  }
+
+  // Solid white stop bar outside the zebra stripes on approaching right-hand side
+  ctx.fillStyle = '#E2E8F0';
+  ctx.fillRect(262, 102, 232, 10);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = 8;
@@ -448,7 +486,29 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
     () => createSixLaneRoadTexture(weather === 'night' || weather === 'rain'),
     [weather]
   );
-  const crosswalkTexture = useMemo(() => createCrosswalkTexture(), []);
+  const junctionBoxTexture = useMemo(
+    () => createJunctionBoxTexture(weather === 'night' || weather === 'rain'),
+    [weather]
+  );
+  const zebraStripTexture = useMemo(
+    () => createZebraStripTexture(weather === 'night' || weather === 'rain'),
+    [weather]
+  );
+
+  // Compute connected road arms (N/S/E/W) at every junction so zebra crossings only appear where roads meet
+  const junctionCrossings = useMemo(() => {
+    return CITY_INTERSECTIONS.map(([ix, iz]) => {
+      const hasN = iz > -970 && ix !== 0; // north avenue connections (-980 is top expressway edge)
+      const hasS = iz < -250 || ix === 0; // south avenue or central-expressway
+      const hasE = true;
+      const hasW = true;
+      const isHighwayRow = Math.abs(iz - -980) < 5;
+      const boxSize = isHighwayRow ? 26.2 : 24.4;
+      const armOffset = boxSize * 0.5 + 2.4;
+      const stripWidth = isHighwayRow ? 24.4 : 22.8;
+      return { ix, iz, boxSize, armOffset, stripWidth, hasN, hasS, hasE, hasW };
+    });
+  }, []);
   const facadeTextures = useMemo(
     () => createBuildingFacadeTexture(weather === 'night' || weather === 'sunset'),
     [weather]
@@ -719,21 +779,42 @@ export const OpenWorld: React.FC<OpenWorldProps> = ({ weather, quality }) => {
         </RigidBody>
       ))}
 
-      {/* Clean 6-Lane Crosswalk Intersection Pads at all 17 City Junctions */}
-      {CITY_INTERSECTIONS.map(([ix, iz], idx) => (
-        <mesh
-          key={`int-${idx}`}
-          position={[ix, 1.655, iz]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          receiveShadow
-        >
-          <planeGeometry args={[28, 28]} />
-          <meshStandardMaterial
-            map={crosswalkTexture}
-            roughness={isWet ? 0.24 : 0.72}
-            metalness={isWet ? 0.3 : 0.06}
-          />
-        </mesh>
+      {/* Clean 6-Lane Junction Boxes + Properly Aligned Arm Zebra Crossings at all 17 Crossroads */}
+      {junctionCrossings.map((j, idx) => (
+        <group key={`int-${idx}`} position={[j.ix, 1.662, j.iz]}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+            <planeGeometry args={[j.boxSize, j.boxSize]} />
+            <meshStandardMaterial
+              map={junctionBoxTexture}
+              roughness={isWet ? 0.24 : 0.72}
+              metalness={isWet ? 0.3 : 0.06}
+            />
+          </mesh>
+          {j.hasN && (
+            <mesh position={[0, 0.004, -j.armOffset]} rotation={[-Math.PI / 2, 0, Math.PI]} receiveShadow>
+              <planeGeometry args={[j.stripWidth, 4.6]} />
+              <meshStandardMaterial map={zebraStripTexture} roughness={isWet ? 0.24 : 0.72} />
+            </mesh>
+          )}
+          {j.hasS && (
+            <mesh position={[0, 0.004, j.armOffset]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+              <planeGeometry args={[j.stripWidth, 4.6]} />
+              <meshStandardMaterial map={zebraStripTexture} roughness={isWet ? 0.24 : 0.72} />
+            </mesh>
+          )}
+          {j.hasE && (
+            <mesh position={[j.armOffset, 0.004, 0]} rotation={[-Math.PI / 2, 0, Math.PI * 0.5]} receiveShadow>
+              <planeGeometry args={[j.stripWidth, 4.6]} />
+              <meshStandardMaterial map={zebraStripTexture} roughness={isWet ? 0.24 : 0.72} />
+            </mesh>
+          )}
+          {j.hasW && (
+            <mesh position={[-j.armOffset, 0.004, 0]} rotation={[-Math.PI / 2, 0, -Math.PI * 0.5]} receiveShadow>
+              <planeGeometry args={[j.stripWidth, 4.6]} />
+              <meshStandardMaterial map={zebraStripTexture} roughness={isWet ? 0.24 : 0.72} />
+            </mesh>
+          )}
+        </group>
       ))}
 
       {/* Central Observatory Roundabout Hub */}

@@ -36,3 +36,25 @@ export function isTouchDevice(): boolean {
     window.matchMedia?.('(pointer: coarse)').matches
   );
 }
+
+export function isMobilePortraitViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  return isTouchDevice() && window.innerWidth <= 920 && window.innerHeight > window.innerWidth;
+}
+
+export async function requestMobileLandscapeLock(): Promise<void> {
+  if (!isTouchDevice() || typeof document === 'undefined') return;
+  try {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen();
+    }
+    const orientation = window.screen?.orientation as
+      | (ScreenOrientation & { lock?: (mode: 'landscape') => Promise<void> })
+      | undefined;
+    if (orientation?.lock) {
+      await orientation.lock('landscape');
+    }
+  } catch {
+    // Unsupported or blocked by mobile OS browser policy; LandscapeGuard handles guidance cleanly
+  }
+}

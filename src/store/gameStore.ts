@@ -13,6 +13,7 @@ import { CARS } from '../data/cars';
 import { BIOMES } from '../data/biomes';
 import { RACING_EVENTS } from '../data/events';
 import { getLoopSpawn } from '../world/worldMath';
+import { requestMobileLandscapeLock } from '../vehicles/touchInput';
 
 const STORAGE_KEY_SETTINGS = 'astrixor_settings_v1';
 const STORAGE_KEY_GARAGE = 'astrixor_garage_v1';
@@ -248,6 +249,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }),
 
   startFreeRoam: (biomeId = 'city') => {
+    void requestMobileLandscapeLock();
     const biome = BIOMES.find((b) => b.id === biomeId) ?? BIOMES[0];
     const spawn = getLoopSpawn(biome.spawnLoopIndex, -3);
     set((state) => ({
@@ -273,6 +275,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   startEvent: (eventId) => {
+    void requestMobileLandscapeLock();
     const ev = RACING_EVENTS.find((e) => e.id === eventId) ?? RACING_EVENTS[0];
     set((state) => ({
       screen: 'playing',
@@ -296,6 +299,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   startMultiplayerFreeRoam: (biomeId = 'city') => {
+    void requestMobileLandscapeLock();
     const biome = BIOMES.find((b) => b.id === biomeId) ?? BIOMES[0];
     // Deterministic lane separation across the 6-lane avenue so peers never collide on spawn
     const state = get();
@@ -336,6 +340,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   startMultiplayerRace: (eventId) => {
+    void requestMobileLandscapeLock();
     const state = get();
     const targetId = eventId ?? state.multiplayer.eventId;
     const ev = RACING_EVENTS.find((e) => e.id === targetId) ?? RACING_EVENTS[0];

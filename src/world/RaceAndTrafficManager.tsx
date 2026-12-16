@@ -2,7 +2,12 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { CuboidCollider, RapierRigidBody, RigidBody } from '@react-three/rapier';
-import { MAIN_ROAD_CURVE, ROAD_SAMPLES, ROAD_SAMPLE_COUNT } from './worldMath';
+import {
+  MAIN_ROAD_CURVE,
+  ROAD_SAMPLES,
+  ROAD_SAMPLE_COUNT,
+  getExpresswayY,
+} from './worldMath';
 import { useGameStore } from '../store/gameStore';
 import { CarModel, CarDriveVisuals } from '../vehicles/CarModel';
 import { CARS } from '../data/cars';
@@ -16,8 +21,10 @@ interface RaceAndTrafficManagerProps {
 
 interface TrafficAgent {
   id: string;
+  curve: THREE.CatmullRomCurve3;
+  curveLen: number;
   t: number; // [0..1] along curve
-  speedT: number; // curve fraction per sec
+  speedMs: number; // signed m/s (+ forward, - reverse)
   laneOffset: number;
   bodyColor: string;
   accentColor: string;
@@ -39,7 +46,83 @@ interface RacerAgent {
   visuals: CarDriveVisuals;
 }
 
-const TRAFFIC_COLORS = ['#334155', '#E2E8F0', '#1E293B', '#475569', '#0F172A', '#64748B'];
+const TRAFFIC_COLORS = [
+  '#F8FAFC', // Pearl White
+  '#1E293B', // Graphite Dark
+  '#DC2626', // Crimson Sedan
+  '#0284C7', // Cerulean Blue
+  '#D97706', // Amber Taxi/Coupe
+  '#334155', // Slate Metallic
+  '#059669', // Emerald Coupe
+  '#94A3B8', // Silver Arrow
+];
+
+function buildCityCornerLoop(corners: Array<[number, number]>, y = 1.62): THREE.CatmullRomCurve3 {
+  const pts: THREE.Vector3[] = [];
+  const lead = 16;
+  for (let i = 0; i < corners.length; i++) {
+    const [cx, cz] = corners[i];
+    const [px, pz] = corners[(i - 1 + corners.length) % corners.length];
+    const [nx, nz] = corners[(i + 1) % corners.length];
+    const inDx = cx - px;
+    const inDz = cz - pz;
+    const inLen = Math.hypot(inDx, inDz) || 1;
+    const outDx = nx - cx;
+    const outDz = nz - cz;
+    const outLen = Math.hypot(outDx, outDz) || 1;
+
+    pts.push(new THREE.Vector3(cx - (inDx / inLen) * lead, y, cz - (inDz / inLen) * lead));
+    pts.push(new THREE.Vector3(cx + (outDx / outLen) * lead, y, cz + (outDz / outLen) * lead));
+  }
+  return new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.25);
+}
+
+const CITY_TRAFFIC_CURVES: THREE.CatmullRomCurve3[] = [
+  // Loop 0: Inner Financial & Tech District (-180..+180 x -980..-490)
+  buildCityCornerLoop([
+    [-180, -980],
+    [180, -980],
+    [180, -490],
+    [-180, -490],
+  ]),
+  // Loop 1: Grand Downtown Outer Perimeter (-520..+520 x -980..-240)
+  buildCityCornerLoop([
+    [-520, -980],
+    [520, -980],
+    [520, -240],
+    [-520, -240],
+  ]),
+  // Loop 2: Midtown North & Bayfront Loop (-520..+520 x -740..-240)
+  buildCityCornerLoop([
+    [-520, -740],
+    [520, -740],
+    [520, -240],
+    [-520, -240],
+  ]),
+  // Loop 3: Midtown Cross-Block Loop (-180..+520 x -740..-490)
+  buildCityCornerLoop([
+    [-180, -740],
+    [520, -740],
+    [520, -490],
+    [-180, -490],
+  ]),
+  // Loop 4: South Observatory & Desert Connector (along x=0 & Bayfront/South Highway)
+  new THREE.CatmullRomCurve3(
+    [
+      new THREE.Vector3(0, getExpresswayY(-240), -240),
+      new THREE.Vector3(0, getExpresswayY(200), 200),
+      new THREE.Vector3(0, getExpresswayY(700), 700),
+      new THREE.Vector3(0, getExpresswayY(1100), 1100),
+      new THREE.Vector3(420, 6.0, 1080),
+      new THREE.Vector3(520, 1.6, -240),
+      new THREE.Vector3(180, 1.6, -240),
+    ],
+    true,
+    'catmullrom',
+    0.2
+  ),
+];
+
 const RACER_COLORS = [
   { body: '#DC2626', accent: '#FBBF24' },
   { body: '#E8EEF9', accent: '#168BFF' },
@@ -61,20 +144,47 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
 
   const curveLen = useMemo(() => MAIN_ROAD_CURVE.getLength(), []);
 
-  // Create AI Traffic agents (lean count for zero lag on phones & laptops)
+  // Create AI Traffic agents: 10 on outer 8.2km highway + 18 busy vehicles cruising city avenues
   const trafficAgents = useMemo<TrafficAgent[]>(() => {
-    const count = 6;
-    return Array.from({ length: count }, (_, i) => ({
-      id: `traffic-${i}`,
-      t: ((i / count) + 0.06) % 1,
-      speedT: (0.0028 + (i % 3) * 0.0006) * (i % 2 === 0 ? 1 : -1),
-      laneOffset: i % 2 === 0 ? 4.2 : -4.2,
-      bodyColor: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length],
-      accentColor: '#94A3B8',
-      carSpecIndex: (i + 1) % CARS.length,
-      visuals: { steerAngle: 0, wheelSpin: 0, isBraking: false, nitroActive: false },
-    }));
-  }, []);
+    const list: TrafficAgent[] = [];
+    const loopCount = 10;
+    for (let i = 0; i < loopCount; i++) {
+      const dir = i % 2 === 0 ? 1 : -1;
+      const lane = (i % 4 < 2 ? 4.2 : 8.2);
+      list.push({
+        id: `traffic-loop-${i}`,
+        curve: MAIN_ROAD_CURVE,
+        curveLen,
+        t: ((i / loopCount) + 0.04) % 1,
+        speedMs: (22 + (i % 3) * 4) * dir,
+        laneOffset: lane,
+        bodyColor: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length],
+        accentColor: '#94A3B8',
+        carSpecIndex: (i + 1) % CARS.length,
+        visuals: { steerAngle: 0, wheelSpin: 0, isBraking: false, nitroActive: false },
+      });
+    }
+
+    const cityCount = 18;
+    for (let i = 0; i < cityCount; i++) {
+      const curve = CITY_TRAFFIC_CURVES[i % CITY_TRAFFIC_CURVES.length];
+      const dir = i % 2 === 0 ? 1 : -1;
+      const lane = i % 3 === 0 ? 8.0 : 4.2;
+      list.push({
+        id: `traffic-city-${i}`,
+        curve,
+        curveLen: curve.getLength(),
+        t: ((i / cityCount) + (i % 5) * 0.07) % 1,
+        speedMs: (14 + (i % 4) * 3.2) * dir,
+        laneOffset: lane,
+        bodyColor: TRAFFIC_COLORS[(i + 3) % TRAFFIC_COLORS.length],
+        accentColor: i % 5 === 0 ? '#168BFF' : '#CBD5E1',
+        carSpecIndex: i % CARS.length,
+        visuals: { steerAngle: 0, wheelSpin: 0, isBraking: false, nitroActive: false },
+      });
+    }
+    return list;
+  }, [curveLen]);
 
   // Create AI Opponents for current event
   const racerAgents = useMemo<RacerAgent[]>(() => {
@@ -142,16 +252,17 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
   const tmpQuat = useMemo(() => new THREE.Quaternion(), []);
   const tmpEuler = useMemo(() => new THREE.Euler(), []);
 
-  const placeOnSpline = (
+  const placeOnCurve = (
     rb: RapierRigidBody | null,
+    curve: THREE.CatmullRomCurve3,
     t: number,
     laneOffset: number,
     reverseDir: boolean
   ) => {
     if (!rb) return { x: 0, z: 0, yaw: 0 };
     const safeT = ((t % 1) + 1) % 1;
-    MAIN_ROAD_CURVE.getPointAt(safeT, tmpPt);
-    MAIN_ROAD_CURVE.getTangentAt(safeT, tmpTan).normalize();
+    curve.getPointAt(safeT, tmpPt);
+    curve.getTangentAt(safeT, tmpTan).normalize();
     if (reverseDir) tmpTan.negate();
     tmpRight.crossVectors(tmpTan, upVec).normalize();
 
@@ -178,16 +289,17 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
 
     const aiList: Array<{ id: string; x: number; z: number; yaw: number; isRacer: boolean; color: string }> = [];
 
-    // 1. Update AI Traffic
+    // 1. Update AI Traffic (Highway Loop + Dense City Avenues)
     if (settings.showTraffic) {
       trafficAgents.forEach((agent, idx) => {
-        agent.t = (agent.t + agent.speedT * dt + 1) % 1;
-        agent.visuals.wheelSpin += Math.abs(agent.speedT) * 2600 * dt * 0.15;
-        const pos = placeOnSpline(
+        agent.t = (agent.t + (agent.speedMs * dt) / agent.curveLen + 1) % 1;
+        agent.visuals.wheelSpin += (Math.abs(agent.speedMs) * dt) / 0.34;
+        const pos = placeOnCurve(
           trafficRefs.current[idx] ?? null,
+          agent.curve,
           agent.t,
           Math.abs(agent.laneOffset),
-          agent.speedT < 0
+          agent.speedMs < 0
         );
         aiList.push({
           id: agent.id,
@@ -212,7 +324,7 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
         }
         // Position racers on grid while waiting
         racerAgents.forEach((agent, idx) => {
-          const pos = placeOnSpline(racerRefs.current[idx] ?? null, agent.t, agent.laneOffset, false);
+          const pos = placeOnCurve(racerRefs.current[idx] ?? null, MAIN_ROAD_CURVE, agent.t, agent.laneOffset, false);
           aiList.push({
             id: agent.id,
             x: pos.x,
@@ -249,7 +361,7 @@ export const RaceAndTrafficManager: React.FC<RaceAndTrafficManagerProps> = ({
           agent.progress += dT;
           agent.visuals.wheelSpin += (agent.speedMs * dt) / 0.35;
 
-          const pos = placeOnSpline(racerRefs.current[idx] ?? null, agent.t, agent.laneOffset, false);
+          const pos = placeOnCurve(racerRefs.current[idx] ?? null, MAIN_ROAD_CURVE, agent.t, agent.laneOffset, false);
           aiList.push({
             id: agent.id,
             x: pos.x,

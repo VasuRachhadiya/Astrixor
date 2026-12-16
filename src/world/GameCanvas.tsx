@@ -1,4 +1,4 @@
-import React, { Suspense, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { Physics } from '@react-three/rapier';
@@ -8,7 +8,7 @@ import { Atmosphere } from './Atmosphere';
 import { PlayerCar } from '../vehicles/PlayerCar';
 import { RaceAndTrafficManager } from './RaceAndTrafficManager';
 import { RemotePlayers } from '../multiplayer/RemotePlayers';
-import { isTouchDevice } from '../vehicles/touchInput';
+import { isMobilePortraitViewport, isTouchDevice } from '../vehicles/touchInput';
 
 export const GameCanvas: React.FC = () => {
   const settings = useGameStore((s) => s.settings);
@@ -16,6 +16,17 @@ export const GameCanvas: React.FC = () => {
   const playerPosRef = useRef(new THREE.Vector3(0, 3, -980));
   const playerYawRef = useRef(Math.PI / 2);
   const [controlsLocked, setControlsLocked] = useState(false);
+  const [portraitBlocked, setPortraitBlocked] = useState<boolean>(() => isMobilePortraitViewport());
+
+  useEffect(() => {
+    const sync = () => setPortraitBlocked(isMobilePortraitViewport());
+    window.addEventListener('resize', sync);
+    window.addEventListener('orientationchange', sync);
+    return () => {
+      window.removeEventListener('resize', sync);
+      window.removeEventListener('orientationchange', sync);
+    };
+  }, []);
 
   const isMobile = typeof window !== 'undefined' && (isTouchDevice() || window.innerWidth <= 900);
   const effectiveQuality = isMobile && settings.graphicsQuality === 'high' ? 'medium' : settings.graphicsQuality;
@@ -37,7 +48,7 @@ export const GameCanvas: React.FC = () => {
           playerPosRef={playerPosRef}
         />
         <Suspense fallback={null}>
-          <Physics gravity={[0, -20, 0]} timeStep={1 / 60} interpolate paused={paused}>
+          <Physics gravity={[0, -20, 0]} timeStep={1 / 60} interpolate paused={paused || portraitBlocked}>
             <OpenWorld weather={settings.weather} quality={effectiveQuality} />
             <PlayerCar
               playerPosRef={playerPosRef}
